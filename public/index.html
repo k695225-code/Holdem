@@ -23,8 +23,24 @@
     input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
     @media (max-width: 640px) { input, select { font-size: 16px !important; } }
     .poker-table { background: radial-gradient(ellipse at center, #14533b, #092c1f); border: 8px solid #2a1810; box-shadow: inset 0 0 36px rgba(0,0,0,.65), 0 0 0 3px #4a2c1d; }
-    .card { width: 50px; height: 70px; border-radius: 7px; background: #fff; color: #0f172a; display: flex; flex-direction: column; justify-content: space-between; padding: 4px 5px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.45); }
-    .card.back { background: linear-gradient(135deg, #1e3a8a, #1d4ed8); border: 2px solid #e2e8f0; }
+    .card {
+      width: 54px; height: 76px; border-radius: 9px;
+      background: linear-gradient(155deg, #ffffff 0%, #f8fafc 60%, #e2e8f0 100%);
+      color: #0f172a; display: flex; flex-direction: column; justify-content: space-between;
+      padding: 4px 5px; font-weight: 800; position: relative; overflow: hidden;
+      box-shadow: 0 6px 14px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.9);
+    }
+    .card::before { content: ''; position: absolute; inset: 3px; border-radius: 6px; border: 1px solid rgba(148,163,184,.28); pointer-events: none; }
+    .card.court::before { border-color: rgba(234,179,8,.5); background: radial-gradient(circle at center, rgba(250,204,21,.1), transparent 70%); }
+    .card.back {
+      background:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 2px, transparent 2px, transparent 7px),
+        repeating-linear-gradient(-45deg, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 2px, transparent 2px, transparent 7px),
+        linear-gradient(145deg, #1e3a8a, #1d4ed8 50%, #172554);
+      border: 2px solid #f8fafc;
+    }
+    .card.back::before { inset: 4px; border: 1.5px solid rgba(255,255,255,.45); background: none; }
+    .card.back::after { content: '♠'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; color: rgba(255,255,255,.35); }
     .card.red { color: #dc2626; }
     .card.win { box-shadow: 0 0 0 2px #facc15, 0 0 16px rgba(250,204,21,.7); }
     .poker-table.theme-emerald { background: radial-gradient(ellipse at center, #14533b, #092c1f); border-color: #2a1810; }
@@ -36,6 +52,47 @@
     .card.style-gold { background: linear-gradient(145deg, #fefce8, #fef08a); }
     .card.blue { color: #2563eb; }
     .card.green { color: #16a34a; }
+
+    /* Casino Poker Chip Stack */
+    .chip-stack {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip-pile {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .poker-chip {
+      position: absolute;
+      left: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      border: 2.5px dashed rgba(255, 255, 255, 0.85);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(0,0,0,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      font-weight: 900;
+      color: #fff;
+    }
+    .chip-red { background: #dc2626; }
+    .chip-blue { background: #2563eb; }
+    .chip-green { background: #059669; }
+    .chip-black { background: #111827; border-color: #facc15; color: #fde047; }
+
+    @keyframes chipToss {
+      0% { opacity: 0; transform: translateY(14px) scale(0.7); }
+      70% { opacity: 1; transform: translateY(-2px) scale(1.06); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .chip-toss-anim {
+      animation: chipToss 0.28s ease-out forwards;
+    }
   </style>
 </head>
 <body class="p-3 flex flex-col items-center justify-center">
@@ -101,6 +158,7 @@
         <button id="btnTheme" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨 테마</button>
         <button id="btnOpenBlinds" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️ 블라인드 수정</button>
         <button id="btnCopyInvite" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold">🔗 초대 링크 복사</button>
+        <button id="btnLeaveRoom" class="px-2.5 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 text-xs font-bold">🚪 나가기</button>
       </div>
     </header>
 
@@ -115,8 +173,9 @@
     <section id="pokerTableEl" class="poker-table theme-emerald rounded-3xl p-4 flex flex-col items-center gap-3">
       <div class="flex items-center gap-2 text-xs font-bold">
         <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200">PREFLOP</span>
-        <span class="px-3 py-0.5 rounded-full bg-black/50 text-amber-300">총 팟: <span id="potText">0</span></span>
+        <span class="px-3 py-0.5 rounded-full bg-black/50 text-amber-300 flex items-center gap-1.5"><span id="potChipPile"></span><span>총 팟: <span id="potText">0</span></span></span>
       </div>
+      <div id="tableBetChips" class="flex flex-wrap items-center justify-center gap-2 min-h-[26px]"></div>
       <div id="communityBox" class="flex gap-1.5 min-h-[72px]"></div>
       <div id="msgText" class="text-xs sm:text-sm bg-black/40 px-3 py-1.5 rounded-lg text-center"></div>
     </section>
@@ -129,17 +188,31 @@
           <button id="btnTimeChip" class="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-bold disabled:opacity-35">⏱️ 타임칩 (+30초)</button>
         </div>
       </div>
-      <div class="flex items-center gap-2">
-        <input id="raiseSlider" type="range" min="20" max="2000" step="10" class="flex-1" />
-        <span id="raiseVal" class="text-xs font-bold text-amber-300 w-14 text-right">40</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 p-2 rounded-lg border border-slate-700/70">
+        <div class="flex items-center gap-2 flex-1 min-w-[140px]">
+          <input id="raiseSlider" type="range" min="20" max="2000" step="10" class="flex-1" />
+          <span id="raiseVal" class="text-xs font-bold text-amber-300 w-14 text-right">40</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1">
+          <button data-preset="min" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">최소</button>
+          <button data-preset="p30" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">30%</button>
+          <button data-preset="p50" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">50%</button>
+          <button data-preset="p75" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">75%</button>
+          <button data-preset="pot" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">팟</button>
+          <button data-preset="allin" class="on-preset px-2 py-1 rounded bg-rose-600/40 hover:bg-rose-600/60 text-rose-200 border border-rose-500/40 text-[11px] font-bold">올인</button>
+        </div>
       </div>
-      <div class="grid grid-cols-4 gap-2">
+      <div class="grid grid-cols-5 gap-1.5 sm:gap-2">
         <button id="btnFold" class="py-2.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-xs font-bold disabled:opacity-35">폴드</button>
         <button id="btnCheck" class="py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-xs font-bold disabled:opacity-35">체크</button>
         <button id="btnCall" class="py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold disabled:opacity-35">콜</button>
         <button id="btnRaise" class="py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-35">레이즈</button>
+        <button id="btnAllIn" class="py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow disabled:opacity-35">🚨 올인</button>
       </div>
-      <button id="btnNextHand" class="hidden w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">다음 핸드 →</button>
+      <div id="nextHandRow" class="hidden flex gap-2">
+        <button id="btnPauseAuto" class="px-3.5 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-xs font-bold text-amber-300 whitespace-nowrap">⏸️ 멈춤</button>
+        <button id="btnNextHand" class="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-bold">다음 핸드 →</button>
+      </div>
     </section>
 
     <div id="logBox" class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 max-h-24 overflow-y-auto space-y-0.5"></div>
@@ -254,8 +327,37 @@
     document.getElementById('btnCheck').onclick = () => socket.emit('action', { code: currentCode, type: 'check' });
     document.getElementById('btnCall').onclick = () => socket.emit('action', { code: currentCode, type: 'call' });
     document.getElementById('btnRaise').onclick = () => socket.emit('action', { code: currentCode, type: 'raise', amount: Number(document.getElementById('raiseSlider').value) });
+    document.getElementById('btnAllIn').onclick = () => {
+      if (!latestState) return;
+      const me = latestState.players[latestState.mySeat];
+      if (!me) return;
+      socket.emit('action', { code: currentCode, type: 'raise', amount: me.bet + me.chips });
+    };
+    document.querySelectorAll('.on-preset').forEach(b => b.onclick = () => {
+      if (!latestState) return;
+      const sl = document.getElementById('raiseSlider');
+      const minT = Number(sl.min), maxT = Number(sl.max);
+      let t = minT;
+      if (b.dataset.preset === 'p30') t = Math.max(minT, latestState.currentBet + Math.round((latestState.pot * 0.3) / 10) * 10);
+      else if (b.dataset.preset === 'p50') t = Math.max(minT, latestState.currentBet + Math.round((latestState.pot * 0.5) / 10) * 10);
+      else if (b.dataset.preset === 'p75') t = Math.max(minT, latestState.currentBet + Math.round((latestState.pot * 0.75) / 10) * 10);
+      else if (b.dataset.preset === 'pot') t = Math.max(minT, latestState.currentBet + Math.round(latestState.pot / 10) * 10);
+      else if (b.dataset.preset === 'allin') t = maxT;
+      t = Math.min(maxT, Math.max(minT, t));
+      sl.value = t;
+      document.getElementById('raiseVal').textContent = t;
+    });
+    document.getElementById('btnLeaveRoom').onclick = () => {
+      socket.emit('leaveRoom', { code: currentCode });
+      try { sessionStorage.removeItem('holdem_room'); sessionStorage.removeItem('holdem_name'); } catch (e) {}
+      currentCode = '';
+      latestState = null;
+      document.getElementById('gameView').classList.add('hidden');
+      document.getElementById('lobbyView').classList.remove('hidden');
+    };
     document.getElementById('btnTimeChip').onclick = () => socket.emit('useTimeChip', { code: currentCode });
     document.getElementById('btnNextHand').onclick = () => socket.emit('nextHand', { code: currentCode });
+    document.getElementById('btnPauseAuto').onclick = () => socket.emit('toggleAutoNextPause', { code: currentCode });
 
     document.getElementById('btnOpenBlinds').onclick = () => {
       if (!latestState) return;
@@ -325,6 +427,29 @@
     document.querySelectorAll('.t-btn').forEach(b => b.onclick = () => { selTable = b.dataset.table; applyOnlineTheme(); });
     document.querySelectorAll('.c-btn').forEach(b => b.onclick = () => { selCard = b.dataset.card; applyOnlineTheme(); if (latestState) socket.emit('rejoinRoom', { code: currentCode, name: latestState.players[latestState.mySeat]?.name || '' }); });
 
+
+      function renderChipStackHTML(amount) {
+        if (!amount || amount <= 0) return '';
+        const chips = [];
+        let rem = amount;
+        const denoms = [
+          { val: 500, cls: 'chip-black' },
+          { val: 100, cls: 'chip-black' },
+          { val: 50, cls: 'chip-blue' },
+          { val: 10, cls: 'chip-red' },
+          { val: 1, cls: 'chip-green' }
+        ];
+        for (const d of denoms) {
+          while (rem >= d.val && chips.length < 4) {
+            chips.push(d.cls);
+            rem -= d.val;
+          }
+        }
+        if (chips.length === 0) chips.push('chip-red');
+        const stackHtml = chips.map((cls, i) => `<span class="poker-chip ${cls}" style="bottom:${i * 3}px; z-index:${i + 1};"></span>`).join('');
+        return `<span class="chip-stack chip-toss-anim"><span class="chip-pile" style="height:${22 + (chips.length - 1) * 3}px">${stackHtml}</span><span class="text-xs font-extrabold text-amber-300 drop-shadow">${amount.toLocaleString()}</span></span>`;
+      }
+
     function cardHTML(c, winIds) {
       if (!c) return '<div class="card back"></div>';
       let cls = '';
@@ -332,7 +457,9 @@
       else cls = (c.suit === 'hearts' || c.suit === 'diamonds') ? 'red' : '';
       const styleCls = selCard === 'dark' ? 'style-dark' : selCard === 'gold' ? 'style-gold' : '';
       const w = winIds.includes(c.id) ? 'win' : '';
-      return `<div class="card ${styleCls} ${cls} ${w}"><div class="text-xs">${RANK[c.rank]}</div><div class="text-center text-lg">${SUIT[c.suit]}</div><div class="text-xs self-end rotate-180">${RANK[c.rank]}</div></div>`;
+      const isCourt = c.rank >= 11 ? 'court' : '';
+      const centerSz = c.rank === 14 ? 'text-2xl' : 'text-xl';
+      return `<div class="card ${isCourt} ${styleCls} ${cls} ${w}"><div class="flex flex-col items-center leading-none w-fit z-10"><span class="text-xs font-black">${RANK[c.rank]}</span><span class="text-[9px]">${SUIT[c.suit]}</span></div><div class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="${centerSz} drop-shadow-sm">${SUIT[c.suit]}</span></div><div class="flex flex-col items-center leading-none w-fit self-end rotate-180 z-10"><span class="text-xs font-black">${RANK[c.rank]}</span><span class="text-[9px]">${SUIT[c.suit]}</span></div></div>`;
     }
 
     socket.on('state', (st) => {
@@ -361,22 +488,36 @@
         document.getElementById('waitingBox').classList.add('hidden');
       }
 
-      document.getElementById('playersGrid').innerHTML = st.players.map(p => `
-        <div class="p-2 rounded-xl bg-slate-900 border ${!st.handOver && st.turnIdx === p.seat ? 'border-amber-400' : 'border-slate-800'} text-xs">
+      document.getElementById('playersGrid').innerHTML = st.players.map(p => {
+        const t = p.lastActionType;
+        let actCls = 'bg-slate-800 text-slate-300';
+        if (t === 'allin' || p.allIn) actCls = 'bg-rose-600/35 text-rose-200 border border-rose-400 font-extrabold animate-pulse';
+        else if (t === 'raise') actCls = 'bg-orange-500/30 text-orange-200 border border-orange-400 font-extrabold';
+        else if (t === 'bet') actCls = 'bg-amber-500/30 text-amber-200 border border-amber-400 font-bold';
+        else if (t === 'call') actCls = 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-bold';
+        else if (t === 'check') actCls = 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
+        return `
+        <div class="p-2 rounded-xl bg-slate-900 border ${!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800'} text-xs">
           <div class="font-bold flex items-center justify-between">
             <span class="truncate">${p.name} ${p.seat === st.dealerIdx ? '🟡D' : ''}</span>
-            <span class="text-amber-400">${p.chips}</span>
+            <span class="text-amber-400">${p.chips.toLocaleString()}</span>
           </div>
-          <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
-            <span>${p.lastAction || (p.folded ? '폴드' : '대기')}</span>
-            <span class="text-cyan-300">⏱️×${p.timeChips}</span>
+          <div class="flex items-center justify-between gap-1 mt-1">
+            <span class="px-1.5 py-0.5 rounded text-[10px] ${actCls}">${p.lastAction || (p.folded ? '폴드' : '대기')}</span>
+            ${p.bet > 0 ? renderChipStackHTML(p.bet) : `<span class="text-cyan-300 text-[10px]">⏱️×${p.timeChips}</span>`}
           </div>
           <div class="flex gap-1 mt-1.5">${p.cards.length ? p.cards.map(c => cardHTML(c, st.winningCardIds)).join('') : Array(p.cardCount).fill('<div class="card back" style="width:28px;height:40px"></div>').join('')}</div>
         </div>
-      `).join('');
+      `;
+      }).join('');
 
       document.getElementById('streetText').textContent = st.street;
-      document.getElementById('potText').textContent = st.pot;
+      document.getElementById('potText').textContent = st.pot.toLocaleString();
+      document.getElementById('potChipPile').innerHTML = st.pot > 0 ? renderChipStackHTML(st.pot).replace(/<span class="text-xs[^>]*>.*?<\/span>/, '') : '';
+      document.getElementById('tableBetChips').innerHTML = st.players
+        .filter(pl => pl.bet > 0 && !pl.busted)
+        .map(pl => `<div class="px-2.5 py-1 rounded-full bg-black/45 border border-amber-400/40 flex items-center gap-1.5 shadow-md"><span class="text-[11px] font-semibold text-emerald-100">${pl.name}</span>${renderChipStackHTML(pl.bet)}</div>`)
+        .join('');
       document.getElementById('msgText').textContent = st.message;
       document.getElementById('communityBox').innerHTML = st.community.map(c => cardHTML(c, st.winningCardIds)).join('');
 
@@ -398,6 +539,8 @@
 
       const canRaise = myTurn && me.chips > toCall;
       document.getElementById('btnRaise').disabled = !canRaise;
+      document.getElementById('btnRaise').textContent = st.currentBet === 0 ? '베팅' : '레이즈';
+      document.getElementById('btnAllIn').disabled = !myTurn || !me || me.chips <= 0;
       if (canRaise) {
         const sl = document.getElementById('raiseSlider');
         sl.min = Math.min(me.bet + me.chips, st.currentBet + st.minRaise);
@@ -406,9 +549,17 @@
         document.getElementById('raiseVal').textContent = sl.value;
       }
 
+      const nextRow = document.getElementById('nextHandRow');
       const nextBtn = document.getElementById('btnNextHand');
-      nextBtn.classList.toggle('hidden', !(st.handOver && !st.gameOver));
-      if (st.autoNextSeconds > 0) nextBtn.textContent = `${st.autoNextSeconds}초 후 다음 핸드 자동 시작 (바로 넘기기 →)`;
+      const pauseBtn = document.getElementById('btnPauseAuto');
+      nextRow.classList.toggle('hidden', !(st.handOver && !st.gameOver));
+      if (st.autoNextPaused) {
+        pauseBtn.textContent = '▶ 재개';
+        nextBtn.textContent = '일시정지됨 (직접 시작하기 →)';
+      } else {
+        pauseBtn.textContent = '⏸️ 멈춤';
+        if (st.autoNextSeconds > 0) nextBtn.textContent = `${st.autoNextSeconds}초 후 자동 시작 (바로 넘기기 →)`;
+      }
       document.getElementById('logBox').innerHTML = st.logs.map(l => `<div>${l}</div>`).join('');
     });
   </script>
