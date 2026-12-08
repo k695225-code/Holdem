@@ -133,6 +133,8 @@ function createRoom(hostSocket, { name, maxPlayers, sb, bb, intervalMin, timeChi
     gameOver: false,
     revealAll: false,
     winningCardIds: [],
+    winnerSeats: [],
+    winSummarySub: '',
     message: `친구들이 입장하기를 기다리는 중입니다 (최대 ${safeMax}명).`,
     logs: [],
     players: [{
@@ -184,6 +186,8 @@ function broadcastRoom(room) {
       gameOver: room.gameOver,
       revealAll: room.revealAll,
       winningCardIds: room.winningCardIds,
+      winnerSeats: room.winnerSeats,
+      winSummarySub: room.winSummarySub,
       message: room.message,
       logs: room.logs,
       mySeat: p.seat,
@@ -294,7 +298,7 @@ function scheduleAutoNextHand(room) {
     broadcastRoom(room);
     return;
   }
-  room.autoNextSeconds = 3;
+  room.autoNextSeconds = 7;
   room.autoNextPaused = false;
   broadcastRoom(room);
   room.autoNextTimer = setInterval(() => {
@@ -345,6 +349,8 @@ function startNextHand(room) {
   room.handOver = false;
   room.revealAll = false;
   room.winningCardIds = [];
+  room.winnerSeats = [];
+  room.winSummarySub = '';
 
   for (const p of room.players) {
     p.cards = [];
@@ -370,6 +376,7 @@ function startNextHand(room) {
     firstIdx = nextSeat(room, bbIdx, p => !p.busted);
   }
 
+  io.to(room.code).emit('shuffle');
   addLog(room, `--- 핸드 #${room.handNumber} (블라인드 ${room.sb}/${room.bb}, 딜러: ${room.players[room.dealerIdx].name}) ---`);
   postBlind(room, room.players[sbIdx], room.sb, 'SB');
   postBlind(room, room.players[bbIdx], room.bb, 'BB');
@@ -407,9 +414,14 @@ function proceedStreet(room) {
   const canAct = room.players.filter(p => !p.busted && !p.folded && !p.allIn);
   if (canAct.length < 2) {
     room.revealAll = true;
-    room.message = '올인 상황! 남은 카드를 공개합니다...';
+    const isBeforeRiver = room.street === 'TURN';
+    const isAtRiver = room.street === 'RIVER';
+    room.message = isBeforeRiver
+      ? '🔥 올인 쇼다운! 운명의 리버 카드를 천천히 공개합니다...'
+      : (isAtRiver ? '리버 공개! 최종 승부를 판정합니다...' : '올인 상황! 남은 카드를 공개합니다...');
     broadcastRoom(room);
-    setTimeout(() => proceedStreet(room), 950);
+    const delayMs = isBeforeRiver ? 2300 : (isAtRiver ? 1300 : 900);
+    setTimeout(() => proceedStreet(room), delayMs);
     return;
   }
 
@@ -467,6 +479,8 @@ function resolveShowdown(room) {
     }
   });
 
+  room.winnerSeats = active.filter(p => wins[p.seat] > 0).map(p => p.seat);
+  room.winSummarySub = active.filter(p => wins[p.seat] > 0).map(p => `${evalMap[p.seat].name} (+${wins[p.seat]})`).join(' / ');
   const parts = active.filter(p => wins[p.seat] > 0).map(p => `${p.name} (${evalMap[p.seat].name}, +${wins[p.seat]})`);
   room.message = `쇼다운 우승: ${parts.join(' / ')}`;
   addLog(room, `🏆 ${room.message}`);
@@ -479,9 +493,11 @@ function handlePlayerAction(room, p, type, amount) {
   if (type === 'fold') {
     p.folded = true; p.acted = true; p.lastAction = '폴드'; p.lastActionType = 'fold';
     addLog(room, `${p.name}: 폴드`);
+    io.to(room.code).emit('callout', { name: p.name, label: 'FOLD', style: 'fold' });
   } else if (type === 'check' && toCall === 0) {
     p.acted = true; p.lastAction = '체크'; p.lastActionType = 'check';
     addLog(room, `${p.name}: 체크`);
+    io.to(room.code).emit('callout', { name: p.name, label: 'CHECK ✓', style: 'check' });
   } else if (type === 'call') {
     const paid = Math.min(p.chips, toCall);
     p.chips -= paid; p.bet += paid; p.totalBet += paid; room.pot += paid; p.acted = true;
@@ -489,8 +505,12 @@ function handlePlayerAction(room, p, type, amount) {
     p.lastAction = p.allIn ? `올인 ${p.bet}` : `콜 ${paid}`;
     p.lastActionType = p.allIn ? 'allin' : 'call';
     addLog(room, `${p.name}: ${p.lastAction}`);
+    io.to(room.code).emit('callout', { name: p.name, label: p.allIn ? `ALL-IN ${p.bet}!` : `CALL ${paid}`, style: p.allIn ? 'allin' : 'call' });
   } else if (type === 'raise') {
-    const target = Math.min(p.bet + p.chips, Math.max(Number(amount) || 0, room.currentBet));
+    const maxBet = p.bet + p.chips;
+    const twoXMin = room.currentBet === 0 ? room.bb : room.currentBet * 2;
+    const reqAmt = Number(amount) || 0;
+    const target = reqAmt >= maxBet ? maxBet : Math.min(maxBet, Math.max(reqAmt, twoXMin));
     const added = target - p.bet;
     const diff = target - room.currentBet;
     p.chips -= added; p.bet = target; p.totalBet += added; room.pot += added; p.acted = true;
@@ -504,6 +524,7 @@ function handlePlayerAction(room, p, type, amount) {
     p.lastAction = p.allIn ? `올인 ${target}` : (wasZero ? `베팅 ${target}` : `레이즈 ${target}`);
     p.lastActionType = p.allIn ? 'allin' : (wasZero ? 'bet' : 'raise');
     addLog(room, `${p.name}: ${p.lastAction}`);
+    io.to(room.code).emit('callout', { name: p.name, label: p.allIn ? `ALL-IN ${target}!` : `${wasZero ? 'BET' : 'RAISE'} ${target}`, style: p.lastActionType });
   } else {
     return;
   }
@@ -513,6 +534,8 @@ function handlePlayerAction(room, p, type, amount) {
     stopTurnTimer(room);
     room.handOver = true;
     rem[0].chips += room.pot;
+    room.winnerSeats = [rem[0].seat];
+    room.winSummarySub = `+${room.pot.toLocaleString()} 칩 · 상대 폴드`;
     room.message = `${rem[0].name}님이 팟 ${room.pot} 칩을 획득했습니다!`;
     addLog(room, `🏆 ${room.message}`);
     for (const pl of room.players) if (pl.chips <= 0) pl.busted = true;
@@ -659,6 +682,8 @@ io.on('connection', (socket) => {
       stopTurnTimer(room);
       room.handOver = true;
       rem[0].chips += room.pot;
+      room.winnerSeats = [rem[0].seat];
+      room.winSummarySub = `+${room.pot.toLocaleString()} 칩 · 상대 퇴장`;
       room.message = `${rem[0].name}님이 팟 ${room.pot} 칩을 획득했습니다! (상대 퇴장)`;
       scheduleAutoNextHand(room);
       return;
