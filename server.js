@@ -121,6 +121,7 @@ function createRoom(hostSocket, { name, maxPlayers, sb, bb, intervalMin, timeChi
     turnTimer: null,
     autoNextTimer: null,
     autoNextSeconds: 0,
+    autoNextPaused: false,
     deck: [],
     community: [],
     street: 'LOBBY',
@@ -172,6 +173,7 @@ function broadcastRoom(room) {
       blindSecondsLeft: room.blindSecondsLeft,
       turnSecondsLeft: room.turnSecondsLeft,
       autoNextSeconds: room.autoNextSeconds,
+      autoNextPaused: room.autoNextPaused,
       community: room.community,
       street: room.street,
       pot: room.pot,
@@ -195,6 +197,7 @@ function broadcastRoom(room) {
         allIn: pl.allIn,
         busted: pl.busted,
         lastAction: pl.lastAction,
+        lastActionType: pl.lastActionType || '',
         cardCount: pl.cards.length,
         cards: (pl.seat === p.seat || (room.revealAll && !pl.folded && !pl.busted)) ? pl.cards : []
       }))
@@ -276,6 +279,7 @@ function postBlind(room, p, amount, label) {
 function clearAutoNext(room) {
   if (room.autoNextTimer) { clearInterval(room.autoNextTimer); room.autoNextTimer = null; }
   room.autoNextSeconds = 0;
+  room.autoNextPaused = false;
 }
 
 function scheduleAutoNextHand(room) {
@@ -291,9 +295,11 @@ function scheduleAutoNextHand(room) {
     return;
   }
   room.autoNextSeconds = 3;
+  room.autoNextPaused = false;
   broadcastRoom(room);
   room.autoNextTimer = setInterval(() => {
     if (!room.handOver || room.gameOver) { clearAutoNext(room); return; }
+    if (room.autoNextPaused) return;
     room.autoNextSeconds--;
     if (room.autoNextSeconds <= 0) {
       clearAutoNext(room);
@@ -348,6 +354,7 @@ function startNextHand(room) {
     p.allIn = false;
     p.acted = false;
     p.lastAction = p.busted ? '탈락' : '';
+    p.lastActionType = '';
   }
 
   for (const p of alive) p.cards = [room.deck.pop(), room.deck.pop()];
@@ -378,7 +385,7 @@ function proceedStreet(room) {
   for (const p of room.players) {
     p.bet = 0;
     p.acted = false;
-    if (!p.folded && !p.busted && !p.allIn) p.lastAction = '';
+    if (!p.folded && !p.busted && !p.allIn) { p.lastAction = ''; p.lastActionType = ''; }
   }
   room.currentBet = 0;
   room.minRaise = room.bb;
@@ -470,16 +477,17 @@ function resolveShowdown(room) {
 function handlePlayerAction(room, p, type, amount) {
   const toCall = Math.max(0, room.currentBet - p.bet);
   if (type === 'fold') {
-    p.folded = true; p.acted = true; p.lastAction = '폴드';
+    p.folded = true; p.acted = true; p.lastAction = '폴드'; p.lastActionType = 'fold';
     addLog(room, `${p.name}: 폴드`);
   } else if (type === 'check' && toCall === 0) {
-    p.acted = true; p.lastAction = '체크';
+    p.acted = true; p.lastAction = '체크'; p.lastActionType = 'check';
     addLog(room, `${p.name}: 체크`);
   } else if (type === 'call') {
     const paid = Math.min(p.chips, toCall);
     p.chips -= paid; p.bet += paid; p.totalBet += paid; room.pot += paid; p.acted = true;
     if (p.chips === 0) p.allIn = true;
-    p.lastAction = p.allIn ? `올인 (${p.bet})` : `콜 ${paid}`;
+    p.lastAction = p.allIn ? `올인 ${p.bet}` : `콜 ${paid}`;
+    p.lastActionType = p.allIn ? 'allin' : 'call';
     addLog(room, `${p.name}: ${p.lastAction}`);
   } else if (type === 'raise') {
     const target = Math.min(p.bet + p.chips, Math.max(Number(amount) || 0, room.currentBet));
@@ -492,7 +500,9 @@ function handlePlayerAction(room, p, type, amount) {
       for (const o of room.players) if (o.seat !== p.seat && !o.folded && !o.busted && !o.allIn) o.acted = false;
     }
     if (p.chips === 0) p.allIn = true;
-    p.lastAction = p.allIn ? `올인 ${target}` : `베팅/레이즈 ${target}`;
+    const wasZero = room.currentBet === target && diff === 0 ? false : (target - diff === 0);
+    p.lastAction = p.allIn ? `올인 ${target}` : (wasZero ? `베팅 ${target}` : `레이즈 ${target}`);
+    p.lastActionType = p.allIn ? 'allin' : (wasZero ? 'bet' : 'raise');
     addLog(room, `${p.name}: ${p.lastAction}`);
   } else {
     return;
@@ -612,6 +622,68 @@ io.on('connection', (socket) => {
     const p = room.players[room.turnIdx];
     if (!p || p.socketId !== socket.id) return;
     handlePlayerAction(room, p, type, amount);
+  });
+
+  socket.on('leaveRoom', ({ code }) => {
+    const room = rooms.get((code || '').trim().toUpperCase());
+    if (!room) return;
+    const idx = room.players.findIndex(pl => pl.socketId === socket.id);
+    if (idx === -1) return;
+    const leaving = room.players[idx];
+    socket.leave(room.code);
+
+    if (!room.started) {
+      room.players.splice(idx, 1);
+      if (room.players.length === 0) {
+        if (room.blindTimer) clearInterval(room.blindTimer);
+        stopTurnTimer(room);
+        rooms.delete(room.code);
+        return;
+      }
+      room.players.forEach((pl, i) => { pl.seat = i; });
+      if (room.hostSocketId === socket.id) room.hostSocketId = room.players[0].socketId;
+      addLog(room, `🚪 ${leaving.name}님이 방을 나갔습니다.`);
+      broadcastRoom(room);
+      return;
+    }
+
+    leaving.folded = true;
+    leaving.busted = true;
+    leaving.acted = true;
+    leaving.lastAction = '퇴장';
+    leaving.lastActionType = 'fold';
+    addLog(room, `🚪 ${leaving.name}님이 방을 나갔습니다.`);
+
+    const rem = room.players.filter(pl => !pl.busted && !pl.folded);
+    if (rem.length === 1 && !room.handOver) {
+      stopTurnTimer(room);
+      room.handOver = true;
+      rem[0].chips += room.pot;
+      room.message = `${rem[0].name}님이 팟 ${room.pot} 칩을 획득했습니다! (상대 퇴장)`;
+      scheduleAutoNextHand(room);
+      return;
+    }
+
+    if (!room.handOver && room.turnIdx === leaving.seat) {
+      const canAct = room.players.filter(pl => !pl.busted && !pl.folded && !pl.allIn);
+      if (canAct.length === 0 || canAct.every(pl => pl.acted && pl.bet === room.currentBet)) {
+        proceedStreet(room);
+      } else {
+        room.turnIdx = nextSeat(room, room.turnIdx, pl => !pl.busted && !pl.folded && !pl.allIn);
+        room.message = `${room.players[room.turnIdx].name}님의 차례입니다.`;
+        broadcastRoom(room);
+        startTurnTimer(room);
+      }
+      return;
+    }
+    broadcastRoom(room);
+  });
+
+  socket.on('toggleAutoNextPause', ({ code }) => {
+    const room = rooms.get(code);
+    if (!room || !room.handOver || room.gameOver) return;
+    room.autoNextPaused = !room.autoNextPaused;
+    broadcastRoom(room);
   });
 
   socket.on('nextHand', ({ code }) => {
