@@ -238,6 +238,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         <span id="timerText" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 text-xs font-bold">⏱️ 10:00</span>
+        <button id="btnSoundOn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">🔊 소리</button>
         <button id="btnTheme" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨 테마</button>
         <button id="btnOpenBlinds" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️ 블라인드 수정</button>
         <button id="btnCopyInvite" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold">🔗 초대 링크 복사</button>
@@ -355,6 +356,229 @@
 
   <script>
     const socket = io();
+      // --- Rich Casino Sound Engine (Web Audio API) ---
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.08, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(gainVal, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + duration);
+      }
+
+      function playChipClink(delay = 0, pitch = 2400, gainVal = 0.09) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t = ctx.currentTime + delay;
+        // Ceramic chip resonance (two detuned high sine/triangle partials)
+        [pitch, pitch * 1.48].forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(f, t);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.045);
+          g.gain.setValueAtTime(gainVal * (idx === 0 ? 1 : 0.65), t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.06);
+        });
+      }
+
+      function playNoiseBurst(duration = 0.09, filterFreq = 1200, gainVal = 0.06, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t = ctx.currentTime + delay;
+        const bufSize = Math.floor(ctx.sampleRate * duration);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(filterFreq, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(gainVal, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(ctx.destination);
+        src.start(t);
+      }
+
+
+      // [대사, pitch(높낮이), rate(속도)]
+      const VOICE_LINES = {
+        check: [
+          ['체크!', 1.02, 1.12],
+          ['체크하고 눈치 좀 볼게요~', 1.10, 1.18],
+          ['패스! 체크!', 1.05, 1.22],
+          ['조용히 체크합니다...', 0.90, 0.96],
+          ['공짜 카드 감사하죠, 체크!', 1.18, 1.20],
+          ['흐음... 일단 체크!', 0.95, 1.04],
+          ['살살 갑시다, 체크!', 1.08, 1.14]
+        ],
+        fold: [
+          ['아쉽지만 폴드!', 0.88, 1.02],
+          ['아이고, 이번 판은 쉴게요!', 0.84, 0.95],
+          ['살려주세요, 폴드합니다!', 1.16, 1.24],
+          ['다음 판에 복수할게요, 폴드!', 0.96, 1.08],
+          ['무리하지 않겠습니다, 폴드!', 0.90, 1.04],
+          ['이건 못 받죠, 깨끗하게 폴드!', 1.02, 1.12],
+          ['눈물 머금고 폴드...', 0.78, 0.90]
+        ],
+        call: [
+          ['콜! 끝까지 따라갑니다!', 1.14, 1.20],
+          ['콜! 한 번 받아볼게요!', 1.10, 1.16],
+          ['콜이요~! 까봅시다!', 1.20, 1.22],
+          ['블러핑 아니죠? 콜!', 1.18, 1.18],
+          ['심장 떨리지만... 콜!', 1.04, 1.02],
+          ['좋아, 콜! 정면 승부!', 1.16, 1.22],
+          ['어디 한 번 봅시다, 콜!', 1.04, 1.12]
+        ],
+        bet: [
+          ['베팅 들어갑니다!', 1.14, 1.18],
+          ['자, 슬쩍 베팅해 봅니다!', 1.08, 1.15],
+          ['어떻게 하실래요? 베팅!', 1.20, 1.16],
+          ['가볍게 시동 겁니다, 베팅!', 1.12, 1.20],
+          ['이건 내 판이야! 베팅!', 1.24, 1.22],
+          ['조심하세요, 베팅 나갑니다!', 1.04, 1.08],
+          ['칩 좀 던져볼게요, 베팅~', 1.16, 1.14]
+        ],
+        raise: [
+          ['레이즈! 판 키웁니다!', 1.24, 1.22],
+          ['더 올라갑니다, 레이즈!', 1.28, 1.24],
+          ['자신 있게 레이즈 갑니다!', 1.20, 1.18],
+          ['이거 감당되시나요? 레이즈!', 1.26, 1.16],
+          ['분위기 달아오르네요! 레이즈!', 1.30, 1.24],
+          ['약한 모습 보이면 안 되죠, 레이즈!', 1.15, 1.18],
+          ['더블로 갑니다! 레이즈!!', 1.32, 1.26]
+        ],
+        allin: [
+          ['전부 갑니다! 올인!!', 1.34, 1.26],
+          ['인생은 한 방! 올인!!', 1.36, 1.24],
+          ['다 걸었습니다! 받아보시죠, 올인!!', 1.28, 1.20],
+          ['집 문서 걸었습니다! 올인!!', 1.38, 1.26],
+          ['물러설 곳은 없다! 올인!!', 1.20, 1.12],
+          ['심장 쫄깃한 승부수! 올인!!', 1.32, 1.22],
+          ['영혼까지 끌어모아 올인!!', 1.35, 1.25]
+        ],
+        win: [
+          ['나이스! 팟 맛있게 가져갑니다!', 1.26, 1.18],
+          ['축하합니다! 오늘 손맛 좋네요!', 1.22, 1.15],
+          ['싹쓸이 성공! 칩 복사 완료!', 1.30, 1.22],
+          ['역시 승부사는 다릅니다! 승리!', 1.24, 1.16],
+          ['완벽한 승리! 다음 판도 가시죠!', 1.28, 1.20]
+        ]
+      };
+
+      function speakAction(type) {
+        if (!soundEnabled) return;
+        try {
+          if (!('speechSynthesis' in window)) return;
+          const lines = VOICE_LINES[type];
+          if (!lines || !lines.length) return;
+          window.__lastVoiceIdx = window.__lastVoiceIdx || {};
+          let idx = Math.floor(Math.random() * lines.length);
+          if (lines.length > 1 && idx === window.__lastVoiceIdx[type]) {
+            idx = (idx + 1 + Math.floor(Math.random() * (lines.length - 1))) % lines.length;
+          }
+          window.__lastVoiceIdx[type] = idx;
+          const [text, basePitch, baseRate] = lines[idx];
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'ko-KR';
+          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+          const koVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko') && /google|yuna|sora|natural/i.test(v.name))
+            || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+          if (koVoice) utter.voice = koVoice;
+          utter.pitch = Math.max(0.7, Math.min(1.5, basePitch + (Math.random() * 0.06 - 0.03)));
+          utter.rate = Math.max(0.85, Math.min(1.4, baseRate + (Math.random() * 0.05 - 0.025)));
+          utter.volume = 0.95;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
+
+      const SFX = {
+        deal: () => playNoiseBurst(0.05, 2200, 0.07, 0),
+        shuffle: () => {
+          for (let i = 0; i < 8; i++) playNoiseBurst(0.035, 1800 + i * 120, 0.055, i * 0.045);
+        },
+        check: () => {
+          playTone(150, 0.06, 'triangle', 0.14, 0);
+          playTone(135, 0.06, 'triangle', 0.12, 0.11);
+          speakAction('check');
+        },
+        fold: () => { playNoiseBurst(0.14, 900, 0.06, 0); speakAction('fold'); },
+        call: () => {
+          playChipClink(0, 2300, 0.09);
+          playChipClink(0.06, 2650, 0.08);
+          speakAction('call');
+        },
+        bet: () => {
+          playChipClink(0, 2200, 0.09);
+          playChipClink(0.05, 2500, 0.09);
+          playChipClink(0.10, 2850, 0.08);
+          speakAction('bet');
+        },
+        raise: () => {
+          playChipClink(0, 2100, 0.10);
+          playChipClink(0.045, 2450, 0.10);
+          playChipClink(0.09, 2800, 0.09);
+          playChipClink(0.135, 3150, 0.08);
+          playTone(587.33, 0.11, 'triangle', 0.06, 0.06);
+          speakAction('raise');
+        },
+        allin: () => {
+          for (let i = 0; i < 6; i++) playChipClink(i * 0.035, 2000 + i * 220, 0.11);
+          playTone(220, 0.25, 'sawtooth', 0.05, 0);
+          playTone(440, 0.28, 'triangle', 0.08, 0.05);
+          playTone(659.25, 0.32, 'triangle', 0.08, 0.10);
+          speakAction('allin');
+        },
+        chip: () => {
+          playChipClink(0, 2400, 0.08);
+          playChipClink(0.05, 2750, 0.07);
+        },
+        win: () => {
+          playTone(523.25, 0.14, 'triangle', 0.09, 0);
+          playTone(659.25, 0.14, 'triangle', 0.09, 0.09);
+          playTone(783.99, 0.24, 'triangle', 0.10, 0.18);
+          playTone(1046.5, 0.30, 'triangle', 0.08, 0.28);
+          speakAction('win');
+        }
+      };
+    document.getElementById('btnSoundOn').onclick = () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btnSoundOn').textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
+      if (soundEnabled) SFX.check();
+    };
+    document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+
     const SUIT = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
     const RANK = { 2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A' };
     let currentCode = '';
@@ -474,6 +698,7 @@
 
 
     socket.on('shuffle', () => {
+      SFX.shuffle();
       const ov = document.getElementById('shuffleOverlay');
       if (!ov) return;
       ov.classList.remove('hidden');
@@ -481,6 +706,7 @@
     });
 
     socket.on('callout', ({ name, label, style }) => {
+      if (SFX[style]) SFX[style]();
       const host = document.getElementById('tableCalloutHost');
       if (!host) return;
       const d = document.createElement('div');
@@ -631,6 +857,7 @@
         .join('');
       document.getElementById('msgText').textContent = st.message;
       const wsEl = document.getElementById('tableWinSpotlight');
+      if (st.handOver && st.winnerSeats?.length && (!latestState || !latestState.handOver)) { SFX.win(); }
       if (st.handOver && st.winnerSeats?.length) {
         const wNames = st.winnerSeats.map(s => st.players[s]?.name).filter(Boolean).join(' & ');
         document.getElementById('winSpotlightTitle').textContent = `🏆 ${wNames} WIN!`;
