@@ -1,0 +1,13 @@
+{
+  "name": "holdem-online",
+  "version": "2.0.0",
+  "description": "2-4 Player Online Texas Hold'em (2000 chips, editable blinds & timer, time chips, auto next hand)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "socket.io": "^4.8.1"
+  }
+}

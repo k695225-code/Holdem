@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>2~4인 실시간 텍사스 홀덤</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at 50% 20%, #111827, #030712);
+      color: #f8fafc;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+      font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    button, input, select { touch-action: manipulation; }
+    input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
+    @media (max-width: 640px) { input, select { font-size: 16px !important; } }
+    .poker-table { background: radial-gradient(ellipse at center, #14533b, #092c1f); border: 8px solid #2a1810; box-shadow: inset 0 0 36px rgba(0,0,0,.65), 0 0 0 3px #4a2c1d; }
+    .card { width: 50px; height: 70px; border-radius: 7px; background: #fff; color: #0f172a; display: flex; flex-direction: column; justify-content: space-between; padding: 4px 5px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+    .card.back { background: linear-gradient(135deg, #1e3a8a, #1d4ed8); border: 2px solid #e2e8f0; }
+    .card.red { color: #dc2626; }
+    .card.win { box-shadow: 0 0 0 2px #facc15, 0 0 16px rgba(250,204,21,.7); }
+    .poker-table.theme-emerald { background: radial-gradient(ellipse at center, #14533b, #092c1f); border-color: #2a1810; }
+    .poker-table.theme-navy { background: radial-gradient(ellipse at center, #1e3a5f, #0b192c); border-color: #1e293b; }
+    .poker-table.theme-crimson { background: radial-gradient(ellipse at center, #6b1d2f, #380b16); border-color: #2b1218; }
+    .poker-table.theme-obsidian { background: radial-gradient(ellipse at center, #262b36, #0d1117); border-color: #18181b; }
+    .card.style-dark { background: #0f172a; color: #f8fafc; box-shadow: 0 4px 10px rgba(0,0,0,.6), inset 0 0 0 1px rgba(250,204,21,.4); }
+    .card.style-dark.red { color: #fb7185; }
+    .card.style-gold { background: linear-gradient(145deg, #fefce8, #fef08a); }
+    .card.blue { color: #2563eb; }
+    .card.green { color: #16a34a; }
+  </style>
+</head>
+<body class="p-3 flex flex-col items-center justify-center">
+
+  <!-- Lobby -->
+  <div id="lobbyView" class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-3.5 shadow-2xl">
+    <div class="text-center">
+      <div class="text-3xl mb-1">♠️</div>
+      <h1 class="text-xl font-bold">친구들과 실시간 텍사스 홀덤</h1>
+      <p class="text-xs text-slate-400 mt-1">시드 2,000 칩 고정 · 블라인드/타임칩 지원</p>
+    </div>
+    <input id="inputName" type="text" maxlength="12" placeholder="내 닉네임 입력 (예: 민수)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+
+    <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700 space-y-2 text-xs">
+      <div class="font-bold text-amber-300">방 만들기 설정</div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-slate-400 block mb-1">인원 수</label>
+          <select id="createMax" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white">
+            <option value="2">2명</option>
+            <option value="3" selected>3명</option>
+            <option value="4">4명</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">상승 주기 (분)</label>
+          <input id="createInt" type="number" min="0" max="120" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label class="text-slate-400 block mb-1">SB</label>
+          <input id="createSb" type="number" min="1" value="10" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">BB</label>
+          <input id="createBb" type="number" min="2" value="20" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+        </div>
+        <div>
+          <label class="text-slate-400 block mb-1">타임칩</label>
+          <input id="createTc" type="number" min="1" max="10" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+        </div>
+      </div>
+      <button id="btnCreate" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">새 방 만들기 (방장)</button>
+    </div>
+
+    <div class="flex gap-2">
+      <input id="inputCode" type="text" maxlength="5" placeholder="방 코드 5자리" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm uppercase text-white" />
+      <button id="btnJoin" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 font-bold text-sm">입장</button>
+    </div>
+    <p id="lobbyErr" class="text-xs text-rose-400 text-center hidden"></p>
+  </div>
+
+  <!-- Game Table -->
+  <div id="gameView" class="hidden w-full max-w-3xl space-y-2.5">
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+      <div>
+        <div class="text-sm font-bold">방: <span id="roomCodeText" class="text-amber-400"></span> (<span id="maxPText">3</span>인)</div>
+        <div id="blindText" class="text-xs text-slate-400">블라인드 10 / 20</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span id="timerText" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 text-xs font-bold">⏱️ 10:00</span>
+        <button id="btnTheme" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨 테마</button>
+        <button id="btnOpenBlinds" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️ 블라인드 수정</button>
+        <button id="btnCopyInvite" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold">🔗 초대 링크 복사</button>
+      </div>
+    </header>
+
+    <div id="waitingBox" class="hidden bg-slate-900 border border-slate-700 rounded-xl p-4 text-center space-y-3">
+      <p class="text-sm font-semibold">친구들이 초대 링크로 들어오길 기다리는 중... (<span id="playerCount">1</span>/<span id="waitMax">3</span>명)</p>
+      <div id="waitingNames" class="flex justify-center gap-2 flex-wrap text-xs"></div>
+      <button id="btnStart" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm">게임 시작하기</button>
+    </div>
+
+    <div id="playersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+    <section id="pokerTableEl" class="poker-table theme-emerald rounded-3xl p-4 flex flex-col items-center gap-3">
+      <div class="flex items-center gap-2 text-xs font-bold">
+        <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200">PREFLOP</span>
+        <span class="px-3 py-0.5 rounded-full bg-black/50 text-amber-300">총 팟: <span id="potText">0</span></span>
+      </div>
+      <div id="communityBox" class="flex gap-1.5 min-h-[72px]"></div>
+      <div id="msgText" class="text-xs sm:text-sm bg-black/40 px-3 py-1.5 rounded-lg text-center"></div>
+    </section>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="myCardsBox" class="flex gap-2"></div>
+        <div class="flex items-center gap-1.5">
+          <span id="turnTimerText" class="px-2 py-1 rounded bg-slate-800 text-amber-300 text-xs font-bold">⏳ 30초</span>
+          <button id="btnTimeChip" class="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-bold disabled:opacity-35">⏱️ 타임칩 (+30초)</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="raiseSlider" type="range" min="20" max="2000" step="10" class="flex-1" />
+        <span id="raiseVal" class="text-xs font-bold text-amber-300 w-14 text-right">40</span>
+      </div>
+      <div class="grid grid-cols-4 gap-2">
+        <button id="btnFold" class="py-2.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-xs font-bold disabled:opacity-35">폴드</button>
+        <button id="btnCheck" class="py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-xs font-bold disabled:opacity-35">체크</button>
+        <button id="btnCall" class="py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold disabled:opacity-35">콜</button>
+        <button id="btnRaise" class="py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-35">레이즈</button>
+      </div>
+      <button id="btnNextHand" class="hidden w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">다음 핸드 →</button>
+    </section>
+
+    <div id="logBox" class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 max-h-24 overflow-y-auto space-y-0.5"></div>
+  </div>
+
+  <!-- Edit Blinds Modal -->
+  <div id="modalBlinds" class="fixed inset-0 z-50 bg-black/70 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center"><h2 class="text-sm font-bold">⚙️ 블라인드 & 시간 수정</h2><button id="closeBlinds" class="text-slate-400 text-base">✕</button></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="text-slate-400 block mb-1">SB</label><input id="editSb" type="number" min="1" class="w-full bg-slate-800 rounded px-2.5 py-1.5 text-white font-bold" /></div>
+        <div><label class="text-slate-400 block mb-1">BB</label><input id="editBb" type="number" min="2" class="w-full bg-slate-800 rounded px-2.5 py-1.5 text-white font-bold" /></div>
+      </div>
+      <div><label class="text-slate-400 block mb-1">상승 주기 (분, 0=고정)</label><input id="editInt" type="number" min="0" max="120" class="w-full bg-slate-800 rounded px-2.5 py-1.5 text-white font-bold" /></div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="btnBlindNext" class="py-2 rounded-lg bg-indigo-600 font-bold">다음 핸드부터</button>
+        <button id="btnBlindNow" class="py-2 rounded-lg bg-amber-500 text-slate-950 font-bold">즉시 적용</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Theme Modal -->
+  <div id="modalTheme" class="fixed inset-0 z-50 bg-black/70 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center"><h2 class="text-sm font-bold">🎨 테이블 & 카드 스타일</h2><button id="closeTheme" class="text-slate-400 text-base">✕</button></div>
+      <div>
+        <div class="text-slate-300 font-semibold mb-1.5">테이블</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-table="emerald" class="t-btn py-2 rounded bg-emerald-900 font-bold">에메랄드</button>
+          <button data-table="navy" class="t-btn py-2 rounded bg-sky-950 font-bold">네이비</button>
+          <button data-table="crimson" class="t-btn py-2 rounded bg-rose-950 font-bold">레드</button>
+          <button data-table="obsidian" class="t-btn py-2 rounded bg-zinc-900 font-bold">블랙</button>
+        </div>
+      </div>
+      <div>
+        <div class="text-slate-300 font-semibold mb-1.5">카드 종류</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-card="classic" class="c-btn py-2 rounded bg-slate-800 font-bold">클래식 화이트</button>
+          <button data-card="fourcolor" class="c-btn py-2 rounded bg-slate-800 font-bold">4색 프로 덱</button>
+          <button data-card="dark" class="c-btn py-2 rounded bg-slate-800 font-bold">다크 럭셔리</button>
+          <button data-card="gold" class="c-btn py-2 rounded bg-slate-800 font-bold">골드 에디션</button>
+        </div>
+      </div>
+      <button id="doneTheme" class="w-full py-2 rounded-lg bg-amber-500 text-slate-950 font-bold">완료</button>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    const SUIT = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+    const RANK = { 2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A' };
+    let currentCode = '';
+    let latestState = null;
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('room')) document.getElementById('inputCode').value = params.get('room').toUpperCase();
+
+    document.getElementById('btnCreate').onclick = () => {
+      socket.emit('createRoom', {
+        name: document.getElementById('inputName').value,
+        maxPlayers: document.getElementById('createMax').value,
+        sb: document.getElementById('createSb').value,
+        bb: document.getElementById('createBb').value,
+        intervalMin: document.getElementById('createInt').value,
+        timeChips: document.getElementById('createTc').value
+      });
+    };
+    document.getElementById('btnJoin').onclick = () => {
+      socket.emit('joinRoom', { code: document.getElementById('inputCode').value, name: document.getElementById('inputName').value });
+    };
+    document.getElementById('btnStart').onclick = () => socket.emit('startGame', { code: currentCode });
+    function copyTextMobile(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      return Promise.resolve(fallbackCopy(text));
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, 99999);
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById('btnCopyInvite').onclick = () => {
+      const url = `${location.origin}/?room=${currentCode}`;
+      copyTextMobile(url);
+      document.getElementById('btnCopyInvite').textContent = '✅ 복사됨!';
+      setTimeout(() => (document.getElementById('btnCopyInvite').textContent = '🔗 초대 링크 복사'), 2000);
+    };
+
+    socket.on('connect', () => {
+      try {
+        const savedCode = sessionStorage.getItem('holdem_room');
+        const savedName = sessionStorage.getItem('holdem_name');
+        if (savedCode && savedName) {
+          socket.emit('rejoinRoom', { code: savedCode, name: savedName });
+        }
+      } catch (e) {}
+    });
+
+    document.getElementById('raiseSlider').oninput = (e) => { document.getElementById('raiseVal').textContent = e.target.value; };
+    document.getElementById('btnFold').onclick = () => socket.emit('action', { code: currentCode, type: 'fold' });
+    document.getElementById('btnCheck').onclick = () => socket.emit('action', { code: currentCode, type: 'check' });
+    document.getElementById('btnCall').onclick = () => socket.emit('action', { code: currentCode, type: 'call' });
+    document.getElementById('btnRaise').onclick = () => socket.emit('action', { code: currentCode, type: 'raise', amount: Number(document.getElementById('raiseSlider').value) });
+    document.getElementById('btnTimeChip').onclick = () => socket.emit('useTimeChip', { code: currentCode });
+    document.getElementById('btnNextHand').onclick = () => socket.emit('nextHand', { code: currentCode });
+
+    document.getElementById('btnOpenBlinds').onclick = () => {
+      if (!latestState) return;
+      document.getElementById('editSb').value = latestState.sb;
+      document.getElementById('editBb').value = latestState.bb;
+      document.getElementById('editInt').value = latestState.blindIntervalMin;
+      document.getElementById('modalBlinds').classList.remove('hidden');
+      document.getElementById('modalBlinds').classList.add('flex');
+    };
+    document.getElementById('closeBlinds').onclick = () => {
+      document.getElementById('modalBlinds').classList.add('hidden');
+      document.getElementById('modalBlinds').classList.remove('flex');
+    };
+    document.getElementById('btnBlindNext').onclick = () => {
+      socket.emit('updateBlinds', { code: currentCode, sb: document.getElementById('editSb').value, bb: document.getElementById('editBb').value, intervalMin: document.getElementById('editInt').value, immediate: false });
+      document.getElementById('closeBlinds').click();
+    };
+    document.getElementById('btnBlindNow').onclick = () => {
+      socket.emit('updateBlinds', { code: currentCode, sb: document.getElementById('editSb').value, bb: document.getElementById('editBb').value, intervalMin: document.getElementById('editInt').value, immediate: true });
+      document.getElementById('closeBlinds').click();
+    };
+
+    socket.on('errorMsg', (m) => {
+      const el = document.getElementById('lobbyErr');
+      el.textContent = m;
+      el.classList.remove('hidden');
+    });
+
+    socket.on('timer', ({ blindSecondsLeft, blindLevel, blindIntervalMin }) => {
+      if (blindIntervalMin <= 0) { document.getElementById('timerText').textContent = '⏱️ 고정'; return; }
+      const m = String(Math.floor(blindSecondsLeft / 60)).padStart(2, '0');
+      const s = String(blindSecondsLeft % 60).padStart(2, '0');
+      document.getElementById('timerText').textContent = `⏱️ Lv.${blindLevel + 1} · ${m}:${s}`;
+    });
+
+    socket.on('turnTimer', ({ turnSecondsLeft }) => {
+      document.getElementById('turnTimerText').textContent = `⏳ ${turnSecondsLeft}초`;
+    });
+
+    socket.on('autoNext', ({ autoNextSeconds }) => {
+      document.getElementById('btnNextHand').textContent = `${autoNextSeconds}초 후 다음 핸드 자동 시작 (바로 넘기기 →)`;
+    });
+
+    let selTable = 'emerald', selCard = 'classic';
+    try {
+      selTable = localStorage.getItem('holdem_table_theme') || 'emerald';
+      selCard = localStorage.getItem('holdem_card_style') || 'classic';
+    } catch (e) {}
+    function applyOnlineTheme() {
+      const tbl = document.getElementById('pokerTableEl');
+      if (tbl) tbl.className = `poker-table theme-${selTable} rounded-3xl p-4 flex flex-col items-center gap-3`;
+      try {
+        localStorage.setItem('holdem_table_theme', selTable);
+        localStorage.setItem('holdem_card_style', selCard);
+      } catch (e) {}
+    }
+    applyOnlineTheme();
+    document.getElementById('btnTheme').onclick = () => {
+      document.getElementById('modalTheme').classList.remove('hidden');
+      document.getElementById('modalTheme').classList.add('flex');
+    };
+    document.getElementById('closeTheme').onclick = () => {
+      document.getElementById('modalTheme').classList.add('hidden');
+      document.getElementById('modalTheme').classList.remove('flex');
+    };
+    document.getElementById('doneTheme').onclick = () => document.getElementById('closeTheme').click();
+    document.querySelectorAll('.t-btn').forEach(b => b.onclick = () => { selTable = b.dataset.table; applyOnlineTheme(); });
+    document.querySelectorAll('.c-btn').forEach(b => b.onclick = () => { selCard = b.dataset.card; applyOnlineTheme(); if (latestState) socket.emit('rejoinRoom', { code: currentCode, name: latestState.players[latestState.mySeat]?.name || '' }); });
+
+    function cardHTML(c, winIds) {
+      if (!c) return '<div class="card back"></div>';
+      let cls = '';
+      if (selCard === 'fourcolor') cls = c.suit === 'hearts' ? 'red' : c.suit === 'diamonds' ? 'blue' : c.suit === 'clubs' ? 'green' : '';
+      else cls = (c.suit === 'hearts' || c.suit === 'diamonds') ? 'red' : '';
+      const styleCls = selCard === 'dark' ? 'style-dark' : selCard === 'gold' ? 'style-gold' : '';
+      const w = winIds.includes(c.id) ? 'win' : '';
+      return `<div class="card ${styleCls} ${cls} ${w}"><div class="text-xs">${RANK[c.rank]}</div><div class="text-center text-lg">${SUIT[c.suit]}</div><div class="text-xs self-end rotate-180">${RANK[c.rank]}</div></div>`;
+    }
+
+    socket.on('state', (st) => {
+      latestState = st;
+      currentCode = st.code;
+      try {
+        const meObj = st.players[st.mySeat];
+        if (meObj) {
+          sessionStorage.setItem('holdem_room', st.code);
+          sessionStorage.setItem('holdem_name', meObj.name);
+        }
+      } catch (e) {}
+      document.getElementById('lobbyView').classList.add('hidden');
+      document.getElementById('gameView').classList.remove('hidden');
+      document.getElementById('roomCodeText').textContent = st.code;
+      document.getElementById('maxPText').textContent = st.maxPlayers;
+      document.getElementById('waitMax').textContent = st.maxPlayers;
+      document.getElementById('blindText').textContent = `블라인드 ${st.sb} / ${st.bb} · 핸드 #${st.handNumber}`;
+
+      if (!st.started) {
+        document.getElementById('waitingBox').classList.remove('hidden');
+        document.getElementById('playerCount').textContent = st.players.length;
+        document.getElementById('waitingNames').innerHTML = st.players.map(p => `<span class="px-2.5 py-1 rounded bg-slate-800">${p.name}</span>`).join('');
+        document.getElementById('btnStart').disabled = st.players.length < 2;
+      } else {
+        document.getElementById('waitingBox').classList.add('hidden');
+      }
+
+      document.getElementById('playersGrid').innerHTML = st.players.map(p => `
+        <div class="p-2 rounded-xl bg-slate-900 border ${!st.handOver && st.turnIdx === p.seat ? 'border-amber-400' : 'border-slate-800'} text-xs">
+          <div class="font-bold flex items-center justify-between">
+            <span class="truncate">${p.name} ${p.seat === st.dealerIdx ? '🟡D' : ''}</span>
+            <span class="text-amber-400">${p.chips}</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
+            <span>${p.lastAction || (p.folded ? '폴드' : '대기')}</span>
+            <span class="text-cyan-300">⏱️×${p.timeChips}</span>
+          </div>
+          <div class="flex gap-1 mt-1.5">${p.cards.length ? p.cards.map(c => cardHTML(c, st.winningCardIds)).join('') : Array(p.cardCount).fill('<div class="card back" style="width:28px;height:40px"></div>').join('')}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('streetText').textContent = st.street;
+      document.getElementById('potText').textContent = st.pot;
+      document.getElementById('msgText').textContent = st.message;
+      document.getElementById('communityBox').innerHTML = st.community.map(c => cardHTML(c, st.winningCardIds)).join('');
+
+      const me = st.players[st.mySeat];
+      document.getElementById('myCardsBox').innerHTML = me ? me.cards.map(c => cardHTML(c, st.winningCardIds)).join('') : '';
+
+      const myTurn = st.started && !st.handOver && !st.gameOver && st.turnIdx === st.mySeat && me && !me.folded && !me.allIn && !me.busted;
+      const toCall = me ? Math.max(0, st.currentBet - me.bet) : 0;
+
+      document.getElementById('btnFold').disabled = !myTurn || toCall === 0;
+      document.getElementById('btnCheck').disabled = !myTurn || toCall > 0;
+      document.getElementById('btnCall').disabled = !myTurn || toCall === 0;
+      document.getElementById('btnCall').textContent = toCall > 0 ? `콜 (${Math.min(me.chips, toCall)})` : '콜';
+
+      const tcBtn = document.getElementById('btnTimeChip');
+      tcBtn.disabled = !myTurn || !me || me.timeChips <= 0;
+      tcBtn.textContent = `⏱️ 타임칩 (+30초 · ${me ? me.timeChips : 0}개)`;
+      document.getElementById('turnTimerText').textContent = `⏳ ${st.turnSecondsLeft}초`;
+
+      const canRaise = myTurn && me.chips > toCall;
+      document.getElementById('btnRaise').disabled = !canRaise;
+      if (canRaise) {
+        const sl = document.getElementById('raiseSlider');
+        sl.min = Math.min(me.bet + me.chips, st.currentBet + st.minRaise);
+        sl.max = me.bet + me.chips;
+        if (Number(sl.value) < Number(sl.min) || Number(sl.value) > Number(sl.max)) sl.value = sl.min;
+        document.getElementById('raiseVal').textContent = sl.value;
+      }
+
+      const nextBtn = document.getElementById('btnNextHand');
+      nextBtn.classList.toggle('hidden', !(st.handOver && !st.gameOver));
+      if (st.autoNextSeconds > 0) nextBtn.textContent = `${st.autoNextSeconds}초 후 다음 핸드 자동 시작 (바로 넘기기 →)`;
+      document.getElementById('logBox').innerHTML = st.logs.map(l => `<div>${l}</div>`).join('');
+    });
+  </script>
+</body>
+</html>
