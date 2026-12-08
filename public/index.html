@@ -93,6 +93,89 @@
     .chip-toss-anim {
       animation: chipToss 0.28s ease-out forwards;
     }
+
+    /* PokerBROS-style Shuffle, Deal & Floating Action Callout Animations */
+    @keyframes riffleLeft {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      50% { transform: translateX(-18px) rotate(-10deg); }
+    }
+    @keyframes riffleRight {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      50% { transform: translateX(18px) rotate(10deg); }
+    }
+    .shuffle-card-l { animation: riffleLeft 0.28s ease-in-out 2; }
+    .shuffle-card-r { animation: riffleRight 0.28s ease-in-out 2; }
+
+    @keyframes calloutPop {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); }
+      20% { opacity: 1; transform: translate(-50%, -4px) scale(1.08); }
+      80% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -14px) scale(0.95); }
+    }
+    .action-callout {
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 5px 14px;
+      border-radius: 9999px;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      animation: calloutPop 1.35s ease-out forwards;
+      white-space: nowrap;
+    }
+    .callout-bet { background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a; border: 2px solid #fef08a; }
+    .callout-raise { background: linear-gradient(135deg, #f97316, #ea580c); color: #ffffff; border: 2px solid #fed7aa; }
+    .callout-allin { background: linear-gradient(135deg, #e11d48, #be123c); color: #ffffff; border: 2px solid #fecdd3; }
+    .callout-call { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; border: 2px solid #a7f3d0; }
+    .callout-check { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #ffffff; border: 2px solid #bae6fd; }
+    .callout-fold { background: rgba(51, 65, 85, 0.95); color: #cbd5e1; border: 1.5px solid #64748b; }
+
+    /* Winner Spotlight & Loser Dimming */
+    @keyframes winPop {
+      0% { opacity: 0; transform: scale(0.7) translateY(8px); }
+      60% { opacity: 1; transform: scale(1.08) translateY(-2px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .seat-winner {
+      border-color: #facc15 !important;
+      box-shadow: 0 0 0 2px #facc15, 0 0 28px rgba(250, 204, 21, 0.55) !important;
+      background: linear-gradient(145deg, rgba(234, 179, 8, 0.22), rgba(15, 23, 42, 0.95)) !important;
+      transform: scale(1.02);
+      z-index: 10;
+    }
+    .seat-loser {
+      background: #030712 !important;
+      border-color: #0f172a !important;
+      opacity: 0.38 !important;
+      filter: grayscale(0.75);
+    }
+    .win-badge-pill {
+      position: absolute;
+      top: -10px;
+      right: 10px;
+      z-index: 30;
+      background: linear-gradient(135deg, #fde047, #eab308);
+      color: #422006;
+      font-weight: 900;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      border: 2px solid #fef9c3;
+      box-shadow: 0 4px 14px rgba(234, 179, 8, 0.7);
+      animation: winPop 0.35s ease-out forwards;
+    }
+    .table-win-spotlight {
+      animation: winPop 0.35s ease-out forwards;
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.95), rgba(202, 138, 4, 0.95));
+      color: #422006;
+      border: 2px solid #fef9c3;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), 0 0 25px rgba(250, 204, 21, 0.6);
+    }
   </style>
 </head>
 <body class="p-3 flex flex-col items-center justify-center">
@@ -170,7 +253,16 @@
 
     <div id="playersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
 
-    <section id="pokerTableEl" class="poker-table theme-emerald rounded-3xl p-4 flex flex-col items-center gap-3">
+    <section id="pokerTableEl" class="poker-table theme-emerald rounded-3xl p-4 flex flex-col items-center gap-3 relative overflow-hidden">
+      <div id="shuffleOverlay" class="hidden absolute inset-0 z-20 bg-black/55 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 pointer-events-none">
+        <div class="relative w-20 h-16 flex items-center justify-center">
+          <div class="card back shuffle-card-l absolute" style="width:42px;height:60px"></div>
+          <div class="card back shuffle-card-r absolute" style="width:42px;height:60px"></div>
+        </div>
+        <span class="text-xs font-extrabold text-amber-300 bg-black/70 px-3 py-1 rounded-full border border-amber-400/50">🃏 덱 셔플 중...</span>
+      </div>
+      <div id="tableCalloutHost" class="pointer-events-none"></div>
+      <div id="tableWinSpotlight" class="hidden table-win-spotlight px-5 py-2 rounded-2xl text-center z-20"><div id="winSpotlightTitle" class="text-sm font-black"></div><div id="winSpotlightSub" class="text-xs font-bold opacity-90"></div></div>
       <div class="flex items-center gap-2 text-xs font-bold">
         <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200">PREFLOP</span>
         <span class="px-3 py-0.5 rounded-full bg-black/50 text-amber-300 flex items-center gap-1.5"><span id="potChipPile"></span><span>총 팟: <span id="potText">0</span></span></span>
@@ -380,6 +472,24 @@
       document.getElementById('closeBlinds').click();
     };
 
+
+    socket.on('shuffle', () => {
+      const ov = document.getElementById('shuffleOverlay');
+      if (!ov) return;
+      ov.classList.remove('hidden');
+      setTimeout(() => ov.classList.add('hidden'), 560);
+    });
+
+    socket.on('callout', ({ name, label, style }) => {
+      const host = document.getElementById('tableCalloutHost');
+      if (!host) return;
+      const d = document.createElement('div');
+      d.className = `action-callout callout-${style}`;
+      d.textContent = `${name} · ${label}`;
+      host.innerHTML = '';
+      host.appendChild(d);
+    });
+
     socket.on('errorMsg', (m) => {
       const el = document.getElementById('lobbyErr');
       el.textContent = m;
@@ -497,7 +607,8 @@
         else if (t === 'call') actCls = 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-bold';
         else if (t === 'check') actCls = 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
         return `
-        <div class="p-2 rounded-xl bg-slate-900 border ${!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800'} text-xs">
+        <div class="relative p-2 rounded-xl bg-slate-900 border transition-all ${st.handOver && st.winnerSeats?.length ? (st.winnerSeats.includes(p.seat) ? 'seat-winner' : 'seat-loser') : (!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800')} text-xs">
+          ${st.handOver && st.winnerSeats?.includes(p.seat) ? '<div class="win-badge-pill">🏆 WIN</div>' : ''}
           <div class="font-bold flex items-center justify-between">
             <span class="truncate">${p.name} ${p.seat === st.dealerIdx ? '🟡D' : ''}</span>
             <span class="text-amber-400">${p.chips.toLocaleString()}</span>
@@ -519,6 +630,15 @@
         .map(pl => `<div class="px-2.5 py-1 rounded-full bg-black/45 border border-amber-400/40 flex items-center gap-1.5 shadow-md"><span class="text-[11px] font-semibold text-emerald-100">${pl.name}</span>${renderChipStackHTML(pl.bet)}</div>`)
         .join('');
       document.getElementById('msgText').textContent = st.message;
+      const wsEl = document.getElementById('tableWinSpotlight');
+      if (st.handOver && st.winnerSeats?.length) {
+        const wNames = st.winnerSeats.map(s => st.players[s]?.name).filter(Boolean).join(' & ');
+        document.getElementById('winSpotlightTitle').textContent = `🏆 ${wNames} WIN!`;
+        document.getElementById('winSpotlightSub').textContent = st.winSummarySub || '';
+        wsEl.classList.remove('hidden');
+      } else {
+        wsEl.classList.add('hidden');
+      }
       document.getElementById('communityBox').innerHTML = st.community.map(c => cardHTML(c, st.winningCardIds)).join('');
 
       const me = st.players[st.mySeat];
@@ -537,14 +657,16 @@
       tcBtn.textContent = `⏱️ 타임칩 (+30초 · ${me ? me.timeChips : 0}개)`;
       document.getElementById('turnTimerText').textContent = `⏳ ${st.turnSecondsLeft}초`;
 
-      const canRaise = myTurn && me.chips > toCall;
+      const maxBet = me ? (me.bet + me.chips) : 0;
+      const twoXMin = st.currentBet === 0 ? st.bb : st.currentBet * 2;
+      const canRaise = myTurn && me.chips > toCall && maxBet >= twoXMin;
       document.getElementById('btnRaise').disabled = !canRaise;
       document.getElementById('btnRaise').textContent = st.currentBet === 0 ? '베팅' : '레이즈';
       document.getElementById('btnAllIn').disabled = !myTurn || !me || me.chips <= 0;
       if (canRaise) {
         const sl = document.getElementById('raiseSlider');
-        sl.min = Math.min(me.bet + me.chips, st.currentBet + st.minRaise);
-        sl.max = me.bet + me.chips;
+        sl.min = twoXMin;
+        sl.max = maxBet;
         if (Number(sl.value) < Number(sl.min) || Number(sl.value) > Number(sl.max)) sl.value = sl.min;
         document.getElementById('raiseVal').textContent = sl.value;
       }
