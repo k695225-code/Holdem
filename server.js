@@ -203,7 +203,10 @@ function broadcastRoom(room) {
         lastAction: pl.lastAction,
         lastActionType: pl.lastActionType || '',
         cardCount: pl.cards.length,
-        cards: (pl.seat === p.seat || (room.revealAll && !pl.folded && !pl.busted)) ? pl.cards : []
+        shownCards: pl.shownCards || [false, false],
+        cards: (pl.seat === p.seat || (room.revealAll && !pl.folded && !pl.busted))
+          ? pl.cards
+          : pl.cards.map((c, ci) => (pl.shownCards && pl.shownCards[ci]) ? c : null)
       }))
     };
     io.to(p.socketId).emit('state', view);
@@ -354,6 +357,7 @@ function startNextHand(room) {
 
   for (const p of room.players) {
     p.cards = [];
+    p.shownCards = [false, false];
     p.bet = 0;
     p.totalBet = 0;
     p.folded = p.busted;
@@ -645,6 +649,23 @@ io.on('connection', (socket) => {
     const p = room.players[room.turnIdx];
     if (!p || p.socketId !== socket.id) return;
     handlePlayerAction(room, p, type, amount);
+  });
+
+  socket.on('toggleShowCard', ({ code, cardIdx }) => {
+    const room = rooms.get(code);
+    if (!room || !room.started || room.gameOver) return;
+    const idx = Number(cardIdx);
+    if (idx !== 0 && idx !== 1) return;
+    const p = room.players.find(pl => pl.socketId === socket.id);
+    if (!p || p.busted || p.cards.length < 2) return;
+    if (!p.folded && !room.handOver) return;
+    if (!Array.isArray(p.shownCards) || p.shownCards.length !== 2) p.shownCards = [false, false];
+    p.shownCards[idx] = !p.shownCards[idx];
+    if (p.shownCards[idx]) {
+      addLog(room, `👀 ${p.name}님이 카드를 공개했습니다.`);
+      io.to(room.code).emit('callout', { name: p.name, label: '👀 SHOW!', style: 'check' });
+    }
+    broadcastRoom(room);
   });
 
   socket.on('leaveRoom', ({ code }) => {
