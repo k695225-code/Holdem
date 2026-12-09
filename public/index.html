@@ -383,6 +383,7 @@
       </div>
       <div class="flex items-center gap-1 shrink-0">
         <button id="btnSoundOn" title="소리 켜기/끄기" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">🔊</button>
+        <button id="btnVoiceStyle" data-compact="1" onclick="window.cycleVoiceMode && window.cycleVoiceMode()" title="목소리: 랜덤 (탭해서 여자/남자/애기 변경)" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold">🎭</button>
         <button id="btnTheme" title="테마 변경" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨</button>
         <button id="btnOpenBlinds" title="블라인드 수정" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️</button>
         <button id="btnCopyInvite" title="초대 링크 복사" class="px-2 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">🔗 초대</button>
@@ -840,72 +841,216 @@
       }
 
 
-      // [대사, pitch(높낮이), rate(속도)]
+      // 목소리 모드: 'mix'(랜덤: 여자/남자/애기), 'female'(여자), 'male'(남자), 'baby'(애기)
+      let voiceMode = 'mix';
+      const VOICE_MODE_ORDER = ['mix', 'female', 'male', 'baby'];
+      const VOICE_MODE_META = {
+        mix:    { icon: '🎭', label: '랜덤', sample: '여자, 남자, 애기 목소리가 랜덤으로 나옵니다!', persona: 'female' },
+        female: { icon: '👩', label: '여자', sample: '여자 목소리로 진행할게요!', persona: 'female' },
+        male:   { icon: '👨', label: '남자', sample: '남자 목소리로 묵직하게 가보겠습니다!', persona: 'male' },
+        baby:   { icon: '👶', label: '애기', sample: '응애! 애기 목소리로 같이 놀아용!', persona: 'baby' }
+      };
+
+      // [대사, pitch(기본 높낮이), rate(기본 속도)]
       const VOICE_LINES = {
         check: [
           ['체크!', 1.02, 1.12],
-          ['체크하고 눈치 좀 볼게요~', 1.10, 1.18],
-          ['패스! 체크!', 1.05, 1.22],
-          ['조용히 체크합니다...', 0.90, 0.96],
-          ['공짜 카드 감사하죠, 체크!', 1.18, 1.20],
-          ['흐음... 일단 체크!', 0.95, 1.04],
-          ['살살 갑시다, 체크!', 1.08, 1.14]
+          ['체크하고 눈치 좀 볼게요~', 1.10, 1.16],
+          ['패스! 체크!', 1.05, 1.20],
+          ['조용히 체크합니다...', 0.92, 0.98],
+          ['공짜 카드 감사하죠, 체크!', 1.16, 1.18],
+          ['흐음... 일단 체크!', 0.96, 1.04],
+          ['살살 갑시다, 체크!', 1.08, 1.14],
+          ['일단 한 장 더 보고 갈게요, 체크!', 1.06, 1.12],
+          ['함정인가? 일단 체크!', 1.12, 1.15],
+          ['평화롭게 체크 갑니다~', 1.04, 1.10],
+          ['오늘은 신중하게, 체크!', 0.98, 1.06],
+          ['숨 고르기! 체크!', 1.05, 1.14]
         ],
         fold: [
           ['아쉽지만 폴드!', 0.88, 1.02],
-          ['아이고, 이번 판은 쉴게요!', 0.84, 0.95],
-          ['살려주세요, 폴드합니다!', 1.16, 1.24],
+          ['아이고, 이번 판은 쉴게요!', 0.86, 0.96],
+          ['살려주세요, 폴드합니다!', 1.16, 1.22],
           ['다음 판에 복수할게요, 폴드!', 0.96, 1.08],
           ['무리하지 않겠습니다, 폴드!', 0.90, 1.04],
           ['이건 못 받죠, 깨끗하게 폴드!', 1.02, 1.12],
-          ['눈물 머금고 폴드...', 0.78, 0.90]
+          ['눈물 머금고 폴드...', 0.82, 0.92],
+          ['도망가자! 전략적 후퇴, 폴드!', 1.14, 1.20],
+          ['패가 왜 이래요... 폴드!', 0.92, 1.05],
+          ['내 칩은 소중하니까, 폴드!', 1.08, 1.14],
+          ['기세에 눌렸습니다, 폴드!', 0.94, 1.06],
+          ['이번 판은 양보할게요, 폴드!', 1.00, 1.08]
         ],
         call: [
-          ['콜! 끝까지 따라갑니다!', 1.14, 1.20],
-          ['콜! 한 번 받아볼게요!', 1.10, 1.16],
-          ['콜이요~! 까봅시다!', 1.20, 1.22],
-          ['블러핑 아니죠? 콜!', 1.18, 1.18],
+          ['콜! 끝까지 따라갑니다!', 1.14, 1.18],
+          ['콜! 한 번 받아볼게요!', 1.10, 1.15],
+          ['콜이요~! 까봅시다!', 1.18, 1.20],
+          ['블러핑 아니죠? 콜!', 1.16, 1.16],
           ['심장 떨리지만... 콜!', 1.04, 1.02],
-          ['좋아, 콜! 정면 승부!', 1.16, 1.22],
-          ['어디 한 번 봅시다, 콜!', 1.04, 1.12]
+          ['좋아, 콜! 정면 승부!', 1.16, 1.20],
+          ['어디 한 번 봅시다, 콜!', 1.04, 1.12],
+          ['냄새가 나는데? 의심의 콜!', 1.12, 1.14],
+          ['못 먹어도 고! 콜!', 1.18, 1.20],
+          ['이 정도는 가볍게 받아주죠, 콜!', 1.08, 1.14],
+          ['설마 진짜 있겠어? 콜!', 1.14, 1.16],
+          ['끝까지 확인 들어갑니다, 콜!', 1.06, 1.12]
         ],
         bet: [
-          ['베팅 들어갑니다!', 1.14, 1.18],
-          ['자, 슬쩍 베팅해 봅니다!', 1.08, 1.15],
-          ['어떻게 하실래요? 베팅!', 1.20, 1.16],
-          ['가볍게 시동 겁니다, 베팅!', 1.12, 1.20],
-          ['이건 내 판이야! 베팅!', 1.24, 1.22],
+          ['베팅 들어갑니다!', 1.14, 1.16],
+          ['자, 슬쩍 베팅해 봅니다!', 1.08, 1.14],
+          ['어떻게 하실래요? 베팅!', 1.18, 1.15],
+          ['가볍게 시동 겁니다, 베팅!', 1.12, 1.18],
+          ['이건 내 판이야! 베팅!', 1.22, 1.20],
           ['조심하세요, 베팅 나갑니다!', 1.04, 1.08],
-          ['칩 좀 던져볼게요, 베팅~', 1.16, 1.14]
+          ['칩 좀 던져볼게요, 베팅~', 1.14, 1.14],
+          ['먼저 잽 한 번 날립니다, 베팅!', 1.16, 1.18],
+          ['자, 칩 맛 좀 보실래요? 베팅!', 1.15, 1.16],
+          ['분위기 잡습니다! 베팅!', 1.10, 1.14],
+          ['받을 수 있으면 받아보세요, 베팅!', 1.18, 1.16]
         ],
         raise: [
-          ['레이즈! 판 키웁니다!', 1.24, 1.22],
-          ['더 올라갑니다, 레이즈!', 1.28, 1.24],
-          ['자신 있게 레이즈 갑니다!', 1.20, 1.18],
-          ['이거 감당되시나요? 레이즈!', 1.26, 1.16],
-          ['분위기 달아오르네요! 레이즈!', 1.30, 1.24],
-          ['약한 모습 보이면 안 되죠, 레이즈!', 1.15, 1.18],
-          ['더블로 갑니다! 레이즈!!', 1.32, 1.26]
+          ['레이즈! 판 키웁니다!', 1.22, 1.20],
+          ['더 올라갑니다, 레이즈!', 1.26, 1.22],
+          ['자신 있게 레이즈 갑니다!', 1.18, 1.16],
+          ['이거 감당되시나요? 레이즈!', 1.24, 1.16],
+          ['분위기 달아오르네요! 레이즈!', 1.26, 1.22],
+          ['약한 모습 보이면 안 되죠, 레이즈!', 1.14, 1.16],
+          ['더블로 갑니다! 레이즈!!', 1.28, 1.24],
+          ['묻고 더블로 가! 레이즈!', 1.24, 1.22],
+          ['쫄리면 뒈지시든지! 레이즈!', 1.20, 1.18],
+          ['지금 도망가도 늦었어요, 레이즈!', 1.22, 1.18],
+          ['화끈하게 올려봅니다! 레이즈!', 1.25, 1.20],
+          ['이건 못 참지! 역공 레이즈!', 1.24, 1.22]
         ],
         allin: [
-          ['전부 갑니다! 올인!!', 1.34, 1.26],
-          ['인생은 한 방! 올인!!', 1.36, 1.24],
-          ['다 걸었습니다! 받아보시죠, 올인!!', 1.28, 1.20],
-          ['집 문서 걸었습니다! 올인!!', 1.38, 1.26],
-          ['물러설 곳은 없다! 올인!!', 1.20, 1.12],
-          ['심장 쫄깃한 승부수! 올인!!', 1.32, 1.22],
-          ['영혼까지 끌어모아 올인!!', 1.35, 1.25]
+          ['전부 갑니다! 올인!!', 1.30, 1.24],
+          ['인생은 한 방! 올인!!', 1.32, 1.22],
+          ['다 걸었습니다! 받아보시죠, 올인!!', 1.24, 1.18],
+          ['집 문서 걸었습니다! 올인!!', 1.34, 1.24],
+          ['물러설 곳은 없다! 올인!!', 1.18, 1.12],
+          ['심장 쫄깃한 승부수! 올인!!', 1.28, 1.20],
+          ['영혼까지 끌어모아 올인!!', 1.32, 1.24],
+          ['오늘 끝장을 봅시다! 올인!!', 1.28, 1.22],
+          ['자, 심장 붙잡으세요! 올인!!', 1.30, 1.20],
+          ['이 판에 모든 걸 걸었다! 올인!!', 1.26, 1.18],
+          ['도 아니면 모! 화끈하게 올인!!', 1.32, 1.24],
+          ['전 재산 투척! 받아라 올인!!', 1.30, 1.22]
         ],
         win: [
-          ['나이스! 팟 맛있게 가져갑니다!', 1.26, 1.18],
-          ['축하합니다! 오늘 손맛 좋네요!', 1.22, 1.15],
-          ['싹쓸이 성공! 칩 복사 완료!', 1.30, 1.22],
-          ['역시 승부사는 다릅니다! 승리!', 1.24, 1.16],
-          ['완벽한 승리! 다음 판도 가시죠!', 1.28, 1.20]
+          ['나이스! 팟 맛있게 가져갑니다!', 1.24, 1.16],
+          ['축하합니다! 오늘 손맛 좋네요!', 1.20, 1.14],
+          ['싹쓸이 성공! 칩 복사 완료!', 1.26, 1.20],
+          ['역시 승부사는 다릅니다! 승리!', 1.22, 1.16],
+          ['완벽한 승리! 다음 판도 가시죠!', 1.24, 1.18],
+          ['이게 바로 타짜의 품격이죠! 승리!', 1.22, 1.16],
+          ['오늘 저녁은 제가 쏩니다! 나이스 팟!', 1.26, 1.18],
+          ['다 내 거야! 칩이 산더미네!', 1.28, 1.20],
+          ['기분 최고! 완벽하게 읽었죠!', 1.24, 1.18]
         ]
       };
 
-      function speakText(text, basePitch = 1.05, baseRate = 1.08) {
+      // 남자 / 애기 전용 보너스 멘트
+      const PERSONA_EXTRA_LINES = {
+        male: {
+          check: [
+            ['허허, 일단 체크하지.', 0.95, 0.98],
+            ['형님 먼저 체크합니다~', 1.00, 1.04],
+            ['어디 한 번 보자고, 체크!', 0.98, 1.02]
+          ],
+          fold: [
+            ['쿨하게 접어주지, 폴드!', 0.92, 0.98],
+            ['크흠, 이번 판은 넘겨주마, 폴드.', 0.88, 0.95],
+            ['사나이는 때를 기다리는 법, 폴드!', 0.94, 1.00]
+          ],
+          call: [
+            ['좋았어, 남자답게 콜!', 1.02, 1.06],
+            ['거기 서 봐, 콜 들어간다!', 1.04, 1.08],
+            ['허허, 장난치지 마! 콜!', 1.00, 1.05]
+          ],
+          bet: [
+            ['묵직하게 베팅 들어갑니다!', 0.98, 1.02],
+            ['자, 승부 한 번 보자고! 베팅!', 1.02, 1.06],
+            ['칩 좀 깔아볼까? 베팅!', 0.96, 1.02]
+          ],
+          raise: [
+            ['남자라면 직진이지! 레이즈!', 1.06, 1.10],
+            ['으하하, 판 더 키워! 레이즈!', 1.08, 1.12],
+            ['어림없지! 묵직하게 레이즈!', 1.02, 1.06]
+          ],
+          allin: [
+            ['사나이 인생 한 방이다! 올인!!', 1.08, 1.12],
+            ['다 비켜! 전부 다 넣는다, 올인!!', 1.10, 1.14],
+            ['후회는 없다! 남자답게 올인!!', 1.04, 1.08]
+          ],
+          win: [
+            ['크으~ 기가 막히네! 다 내 거다!', 1.06, 1.08],
+            ['으하하! 역시 내가 이길 줄 알았지!', 1.08, 1.10],
+            ['깔끔하게 싹쓸이! 한 판 더 가자고!', 1.04, 1.08]
+          ]
+        },
+        baby: {
+          check: [
+            ['체크할래용~ 뿌잉!', 1.04, 1.12],
+            ['나도 구경할래요! 체크!', 1.06, 1.14],
+            ['히히, 일단 체크할게요~', 1.02, 1.10]
+          ],
+          fold: [
+            ['응애! 무서워요, 폴드할래요!', 1.05, 1.14],
+            ['엄마아~ 이거 어려워요, 폴드!', 1.02, 1.10],
+            ['으앙, 이번엔 안 할래용! 폴드!', 1.04, 1.12]
+          ],
+          call: [
+            ['콜이요! 나도 카드 볼래요!', 1.08, 1.16],
+            ['헤헤, 따라갈래용! 콜!', 1.06, 1.14],
+            ['나도 칩 낼래요! 콜!', 1.05, 1.12]
+          ],
+          bet: [
+            ['베팅할래용~ 칩 던져!', 1.08, 1.16],
+            ['나 칩 많아요! 베팅!', 1.06, 1.14],
+            ['히히, 내가 먼저 낼래요! 베팅!', 1.08, 1.15]
+          ],
+          raise: [
+            ['레이즈! 사탕 다 걸어요!', 1.10, 1.18],
+            ['더 많이 낼래용! 레이즈!', 1.12, 1.20],
+            ['우와아! 크게 가자! 레이즈!', 1.10, 1.18]
+          ],
+          allin: [
+            ['엄마아~ 나 올인할래!!', 1.12, 1.20],
+            ['응애! 다 걸어버릴 거야! 올인!!', 1.14, 1.22],
+            ['내 까까 다 걸었다! 올인!!', 1.12, 1.20]
+          ],
+          win: [
+            ['우와아! 내가 이겼다! 야호!', 1.12, 1.18],
+            ['히히, 칩 다 내 꺼야! 신난다!', 1.10, 1.16],
+            ['엄마 나 일등했어용! 만세!', 1.12, 1.18]
+          ]
+        }
+      };
+
+      function pickKoreanVoice(persona) {
+        const voices = (cachedVoices && cachedVoices.length)
+          ? cachedVoices
+          : (window.speechSynthesis && window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : []);
+        const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().replace('_', '-').startsWith('ko'));
+        if (!koVoices.length) return { voice: null, isNativeMale: false };
+
+        const maleRe = /minsu|hyunsu|inje|jinho|bongjin|gookmin|male|남성|남자|koc|kod|krm|man/i;
+        const femaleRe = /yuna|sora|heami|sunhi|jihye|seoyeon|female|여성|여자|koa|kob|krf|woman/i;
+
+        if (persona === 'male') {
+          const m = koVoices.find(v => v.localService && maleRe.test(v.name))
+            || koVoices.find(v => maleRe.test(v.name));
+          if (m) return { voice: m, isNativeMale: true };
+        }
+        const f = koVoices.find(v => v.localService && femaleRe.test(v.name))
+          || koVoices.find(v => v.localService && /google|samsung|natural/i.test(v.name))
+          || koVoices.find(v => v.localService)
+          || koVoices.find(v => femaleRe.test(v.name))
+          || koVoices[0];
+        return { voice: f, isNativeMale: false };
+      }
+
+      function speakText(text, basePitch = 1.05, baseRate = 1.08, persona = 'female') {
         if (!soundEnabled) return;
         try {
           if (!('speechSynthesis' in window)) return;
@@ -918,15 +1063,27 @@
               if (window.speechSynthesis.paused) window.speechSynthesis.resume();
               const utter = new SpeechSynthesisUtterance(text);
               utter.lang = 'ko-KR';
-              const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : (window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : []);
-              const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().replace('_', '-').startsWith('ko'));
-              const koVoice = koVoices.find(v => v.localService && /google|samsung|yuna|sora|natural/i.test(v.name))
-                || koVoices.find(v => v.localService)
-                || koVoices.find(v => /google|yuna|sora|natural/i.test(v.name))
-                || koVoices[0];
-              if (koVoice) utter.voice = koVoice;
-              utter.pitch = Math.max(0.7, Math.min(1.5, basePitch + (Math.random() * 0.06 - 0.03)));
-              utter.rate = Math.max(0.85, Math.min(1.4, baseRate + (Math.random() * 0.05 - 0.025)));
+              const { voice, isNativeMale } = pickKoreanVoice(persona);
+              if (voice) utter.voice = voice;
+
+              let pitch, rate;
+              if (persona === 'male') {
+                // 네이티브 남성 음성이 있으면 자연스러운 중저음, 여성 기본 음성만 있으면 pitch를 낮춰 굵은 남성 톤 구현
+                const pBase = isNativeMale ? (0.86 + (basePitch - 1.0) * 0.35) : (0.58 + (basePitch - 1.0) * 0.28);
+                pitch = Math.max(0.45, Math.min(isNativeMale ? 1.08 : 0.78, pBase + (Math.random() * 0.06 - 0.03)));
+                rate = Math.max(0.84, Math.min(1.18, (baseRate - 0.08) + (Math.random() * 0.04 - 0.02)));
+              } else if (persona === 'baby') {
+                // 애기/어린이 특유의 높은 톤과 통통 튀는 속도 (Web Speech API 최대 2.0 활용)
+                const pBase = 1.76 + (basePitch - 1.0) * 0.45;
+                pitch = Math.max(1.62, Math.min(2.0, pBase + (Math.random() * 0.08 - 0.04)));
+                rate = Math.max(1.06, Math.min(1.36, (baseRate + 0.08) + (Math.random() * 0.06 - 0.03)));
+              } else {
+                pitch = Math.max(0.82, Math.min(1.42, basePitch + (Math.random() * 0.06 - 0.03)));
+                rate = Math.max(0.88, Math.min(1.36, baseRate + (Math.random() * 0.05 - 0.025)));
+              }
+
+              utter.pitch = pitch;
+              utter.rate = rate;
               utter.volume = 1.0;
               window.__currentUtter = utter;
               utter.onend = () => { if (window.__currentUtter === utter) window.__currentUtter = null; };
@@ -944,19 +1101,48 @@
         } catch (e) {}
       }
 
+      function chooseVoicePersona() {
+        if (voiceMode !== 'mix') return voiceMode;
+        const pool = ['female', 'male', 'baby'];
+        let picked = pool[Math.floor(Math.random() * pool.length)];
+        if (picked === window.__lastPersona && Math.random() < 0.7) {
+          picked = pool[(pool.indexOf(picked) + 1 + Math.floor(Math.random() * 2)) % pool.length];
+        }
+        window.__lastPersona = picked;
+        return picked;
+      }
+
       function speakAction(type) {
         if (!soundEnabled) return;
-        const lines = VOICE_LINES[type];
-        if (!lines || !lines.length) return;
+        const common = VOICE_LINES[type];
+        if (!common || !common.length) return;
+        const persona = chooseVoicePersona();
+        const extra = (PERSONA_EXTRA_LINES[persona] && PERSONA_EXTRA_LINES[persona][type]) || [];
+        // 남자/애기 목소리가 뽑히면 전용 멘트를 45% 확률로 우선 사용해 개성을 살림
+        const useExtra = extra.length > 0 && Math.random() < 0.45;
+        const lines = useExtra ? extra : common;
+        const cacheKey = `${type}_${useExtra ? persona : 'common'}`;
         window.__lastVoiceIdx = window.__lastVoiceIdx || {};
         let idx = Math.floor(Math.random() * lines.length);
-        if (lines.length > 1 && idx === window.__lastVoiceIdx[type]) {
+        if (lines.length > 1 && idx === window.__lastVoiceIdx[cacheKey]) {
           idx = (idx + 1 + Math.floor(Math.random() * (lines.length - 1))) % lines.length;
         }
-        window.__lastVoiceIdx[type] = idx;
+        window.__lastVoiceIdx[cacheKey] = idx;
         const [text, basePitch, baseRate] = lines[idx];
-        speakText(text, basePitch, baseRate);
+        speakText(text, basePitch, baseRate, persona);
       }
+
+      window.cycleVoiceMode = function() {
+        const curIdx = VOICE_MODE_ORDER.indexOf(voiceMode);
+        voiceMode = VOICE_MODE_ORDER[(curIdx + 1) % VOICE_MODE_ORDER.length];
+        const meta = VOICE_MODE_META[voiceMode];
+        const btn = document.getElementById('btnVoiceStyle');
+        if (btn) {
+          btn.textContent = btn.dataset.compact === '1' ? meta.icon : `${meta.icon} ${meta.label}`;
+          btn.title = `목소리: ${meta.label} (탭해서 변경)`;
+        }
+        if (soundEnabled) speakText(meta.sample, 1.05, 1.12, meta.persona);
+      };
 
       const SFX = {
         deal: (delay = 0, panVal = null) => {
@@ -1339,9 +1525,13 @@
     const params = new URLSearchParams(location.search);
     if (params.get('room')) document.getElementById('inputCode').value = params.get('room').toUpperCase();
 
+    let hasLeftRoom = false;
     document.getElementById('btnCreate').onclick = () => {
+      hasLeftRoom = false;
+      try { sessionStorage.setItem('holdem_avatar', selectedAvatar); } catch (e) {}
       socket.emit('createRoom', {
         name: document.getElementById('inputName').value,
+        avatar: selectedAvatar,
         maxPlayers: document.getElementById('createMax').value,
         sb: document.getElementById('createSb').value,
         bb: document.getElementById('createBb').value,
@@ -1350,7 +1540,13 @@
       });
     };
     document.getElementById('btnJoin').onclick = () => {
-      socket.emit('joinRoom', { code: document.getElementById('inputCode').value, name: document.getElementById('inputName').value });
+      hasLeftRoom = false;
+      try { sessionStorage.setItem('holdem_avatar', selectedAvatar); } catch (e) {}
+      socket.emit('joinRoom', {
+        code: document.getElementById('inputCode').value,
+        name: document.getElementById('inputName').value,
+        avatar: selectedAvatar
+      });
     };
     document.getElementById('btnStart').onclick = () => socket.emit('startGame', { code: currentCode });
     function copyTextMobile(text) {
@@ -1417,12 +1613,30 @@
       document.getElementById('btnRaise').textContent = `${latestState && latestState.currentBet === 0 ? '베팅' : '레이즈'} ${formatChips(t)}`;
     });
     document.getElementById('btnLeaveRoom').onclick = () => {
-      socket.emit('leaveRoom', { code: currentCode });
-      try { sessionStorage.removeItem('holdem_room'); sessionStorage.removeItem('holdem_name'); } catch (e) {}
+      hasLeftRoom = true;
+      const leavingCode = currentCode;
+      if (leavingCode) socket.emit('leaveRoom', { code: leavingCode });
+      try {
+        sessionStorage.removeItem('holdem_room');
+        sessionStorage.removeItem('holdem_name');
+      } catch (e) {}
+      try {
+        if (location.search) history.replaceState(null, '', location.pathname);
+      } catch (e) {}
       currentCode = '';
       latestState = null;
+      renderedCommHand = -1;
+      renderedCommCount = 0;
+      lastDealtHand = -1;
+      const codeInput = document.getElementById('inputCode');
+      if (codeInput) codeInput.value = '';
+      ['modalBlinds', 'modalTheme', 'modalLog'].forEach(mid => {
+        const m = document.getElementById(mid);
+        if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      });
       document.getElementById('gameView').classList.add('hidden');
       document.getElementById('lobbyView').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'instant' });
     };
     document.getElementById('btnTimeChip').onclick = () => socket.emit('useTimeChip', { code: currentCode });
     document.getElementById('btnNextHand').onclick = () => socket.emit('nextHand', { code: currentCode });
@@ -1613,6 +1827,7 @@
     }
 
     socket.on('state', (st) => {
+      if (hasLeftRoom) return;
       const prevState = latestState;
       latestState = st;
       currentCode = st.code;
@@ -1621,6 +1836,7 @@
         if (meObj) {
           sessionStorage.setItem('holdem_room', st.code);
           sessionStorage.setItem('holdem_name', meObj.name);
+          if (meObj.avatar) sessionStorage.setItem('holdem_avatar', meObj.avatar);
         }
       } catch (e) {}
       document.getElementById('lobbyView').classList.add('hidden');
@@ -1633,7 +1849,7 @@
       if (!st.started) {
         document.getElementById('waitingBox').classList.remove('hidden');
         document.getElementById('playerCount').textContent = st.players.length;
-        document.getElementById('waitingNames').innerHTML = st.players.map(p => `<span class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 inline-flex items-center gap-1"><span>${p.avatar || '😎'}</span><span>${p.name}</span></span>`).join('');
+        document.getElementById('waitingNames').innerHTML = st.players.map(p => `<span class="pl-1 pr-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 inline-flex items-center gap-1.5"><span class="w-6 h-6 rounded-full overflow-hidden border border-amber-400/60 shrink-0 inline-block">${getAvatar3DSVG(p.avatar || '😎')}</span><span>${p.name}</span></span>`).join('');
         document.getElementById('btnStart').disabled = st.players.length < 2;
       } else {
         document.getElementById('waitingBox').classList.add('hidden');
@@ -1720,7 +1936,7 @@
         document.getElementById('myNameText').textContent = me.name;
         const myAvEl = document.getElementById('myAvatarBadge');
         if (myAvEl) {
-          const av = me.avatar || '😎';
+          const av = me.avatar || selectedAvatar || '😎';
           myAvEl.innerHTML = getAvatar3DSVG(av);
         }
         document.getElementById('myDealerBadge').classList.toggle('hidden', me.seat !== st.dealerIdx);
