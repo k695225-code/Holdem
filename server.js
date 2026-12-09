@@ -94,7 +94,8 @@ function addLog(room, text) {
   if (room.logs.length > 35) room.logs.pop();
 }
 
-function createRoom(hostSocket, { name, maxPlayers, sb, bb, intervalMin, timeChips }) {
+const DEFAULT_AVATARS = ['😎', '🦊', '🦉', '🦁', '🐼', '🐱', '🐶', '🤖'];
+function createRoom(hostSocket, { name, avatar, maxPlayers, sb, bb, intervalMin, timeChips }) {
   const code = makeRoomCode();
   const safeMax = Math.max(2, Math.min(4, Number(maxPlayers) || 3));
   const safeSb = Math.max(1, Math.floor(Number(sb) || 10));
@@ -141,6 +142,7 @@ function createRoom(hostSocket, { name, maxPlayers, sb, bb, intervalMin, timeChi
       socketId: hostSocket.id,
       seat: 0,
       name: (name || '').trim() || '플레이어 1',
+      avatar: avatar || DEFAULT_AVATARS[0],
       chips: 2000,
       timeChips: safeTc,
       cards: [],
@@ -161,6 +163,7 @@ function createRoom(hostSocket, { name, maxPlayers, sb, bb, intervalMin, timeChi
 
 function broadcastRoom(room) {
   for (const p of room.players) {
+    if (!p.socketId || p.left) continue;
     const view = {
       code: room.code,
       maxPlayers: room.maxPlayers,
@@ -194,6 +197,7 @@ function broadcastRoom(room) {
       players: room.players.map(pl => ({
         seat: pl.seat,
         name: pl.name,
+        avatar: pl.avatar || DEFAULT_AVATARS[pl.seat % DEFAULT_AVATARS.length],
         chips: pl.chips,
         timeChips: pl.timeChips,
         bet: pl.bet,
@@ -564,6 +568,15 @@ io.on('connection', (socket) => {
     broadcastRoom(room);
   });
 
+  socket.on('changeAvatar', ({ code, avatar }) => {
+    const room = rooms.get(code);
+    if (!room || !avatar) return;
+    const p = room.players.find(pl => pl.socketId === socket.id);
+    if (!p) return;
+    p.avatar = String(avatar).slice(0, 4);
+    broadcastRoom(room);
+  });
+
   socket.on('rejoinRoom', ({ code, name }) => {
     const room = rooms.get((code || '').trim().toUpperCase());
     if (!room) return;
@@ -576,7 +589,7 @@ io.on('connection', (socket) => {
     broadcastRoom(room);
   });
 
-  socket.on('joinRoom', ({ code, name }) => {
+  socket.on('joinRoom', ({ code, name, avatar }) => {
     const room = rooms.get((code || '').trim().toUpperCase());
     if (!room) return socket.emit('errorMsg', '존재하지 않는 방 코드입니다.');
     if (room.started) return socket.emit('errorMsg', '이미 게임이 시작된 방입니다.');
@@ -585,6 +598,7 @@ io.on('connection', (socket) => {
       socketId: socket.id,
       seat: room.players.length,
       name: (name || '').trim() || `플레이어 ${room.players.length + 1}`,
+      avatar: avatar || DEFAULT_AVATARS[room.players.length % DEFAULT_AVATARS.length],
       chips: 2000,
       timeChips: room.startingTimeChips,
       cards: [],
@@ -691,12 +705,26 @@ io.on('connection', (socket) => {
       return;
     }
 
+    leaving.left = true;
+    leaving.socketId = null;
     leaving.folded = true;
     leaving.busted = true;
     leaving.acted = true;
     leaving.lastAction = '퇴장';
     leaving.lastActionType = 'fold';
     addLog(room, `🚪 ${leaving.name}님이 방을 나갔습니다.`);
+
+    const activePlayers = room.players.filter(pl => pl.socketId && !pl.left);
+    if (activePlayers.length === 0) {
+      if (room.blindTimer) clearInterval(room.blindTimer);
+      stopTurnTimer(room);
+      if (room.autoNextTimer) { clearInterval(room.autoNextTimer); room.autoNextTimer = null; }
+      rooms.delete(room.code);
+      return;
+    }
+    if (room.hostSocketId === socket.id) {
+      room.hostSocketId = activePlayers[0].socketId;
+    }
 
     const rem = room.players.filter(pl => !pl.busted && !pl.folded);
     if (rem.length === 1 && !room.handOver) {
