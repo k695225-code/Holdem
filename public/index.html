@@ -283,7 +283,7 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 p-2 rounded-lg border border-slate-700/70">
         <div class="flex items-center gap-2 flex-1 min-w-[140px]">
-          <input id="raiseSlider" type="range" min="20" max="2000" step="10" class="flex-1" />
+          <input id="raiseSlider" type="range" min="20" max="2000" step="10" value="20" class="flex-1" />
           <span id="raiseVal" class="text-xs font-bold text-amber-300 w-14 text-right">40</span>
         </div>
         <div class="flex flex-wrap items-center gap-1">
@@ -359,13 +359,44 @@
       // --- Rich Casino Sound Engine (Web Audio API) ---
       let audioCtx = null;
       let soundEnabled = true;
+      let speechUnlocked = false;
+      let speakTimer = null;
+
+      function unlockMobileAudio() {
+        if (!soundEnabled) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') {
+              audioCtx.resume().catch(() => {});
+            }
+            // Play 1-sample silent buffer to unlock Android/iOS WebAudio
+            const buf = audioCtx.createBuffer(1, 1, 22050);
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(audioCtx.destination);
+            src.start(0);
+          }
+        } catch (e) {}
+        try {
+          if (!speechUnlocked && 'speechSynthesis' in window) {
+            speechUnlocked = true;
+            const u = new SpeechSynthesisUtterance(' ');
+            u.volume = 0;
+            u.lang = 'ko-KR';
+            window.speechSynthesis.speak(u);
+          }
+        } catch (e) {}
+      }
+
+      document.addEventListener('touchstart', unlockMobileAudio, { passive: true });
+      document.addEventListener('click', unlockMobileAudio, { passive: true });
 
       function ensureAudio() {
         if (!soundEnabled) return null;
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (Ctx) audioCtx = new Ctx();
-        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx && Ctx) audioCtx = new Ctx();
         if (audioCtx && audioCtx.state === 'suspended') {
           audioCtx.resume().catch(() => {});
         }
@@ -509,17 +540,32 @@
           }
           window.__lastVoiceIdx[type] = idx;
           const [text, basePitch, baseRate] = lines[idx];
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'ko-KR';
-          const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-          const koVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko') && /google|yuna|sora|natural/i.test(v.name))
-            || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
-          if (koVoice) utter.voice = koVoice;
-          utter.pitch = Math.max(0.7, Math.min(1.5, basePitch + (Math.random() * 0.06 - 0.03)));
-          utter.rate = Math.max(0.85, Math.min(1.4, baseRate + (Math.random() * 0.05 - 0.025)));
-          utter.volume = 0.95;
-          window.speechSynthesis.speak(utter);
+
+          if (speakTimer) clearTimeout(speakTimer);
+          const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+          if (wasSpeaking) window.speechSynthesis.cancel();
+
+          const runSpeak = () => {
+            try {
+              const utter = new SpeechSynthesisUtterance(text);
+              utter.lang = 'ko-KR';
+              const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+              const koVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko') && /google|yuna|sora|natural/i.test(v.name))
+                || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+              if (koVoice) utter.voice = koVoice;
+              utter.pitch = Math.max(0.7, Math.min(1.5, basePitch + (Math.random() * 0.06 - 0.03)));
+              utter.rate = Math.max(0.85, Math.min(1.4, baseRate + (Math.random() * 0.05 - 0.025)));
+              utter.volume = 1.0;
+              window.speechSynthesis.speak(utter);
+            } catch (e) {}
+          };
+
+          // Android Chrome swallows speak() if called on the same tick as cancel()
+          if (wasSpeaking) {
+            speakTimer = setTimeout(runSpeak, 60);
+          } else {
+            runSpeak();
+          }
         } catch (e) {}
       }
 
@@ -577,12 +623,12 @@
       document.getElementById('btnSoundOn').textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
       if (soundEnabled) SFX.check();
     };
-    document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
 
     const SUIT = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
     const RANK = { 2:'2',3:'3',4:'4',5:'5',6:'6',7:'7',8:'8',9:'9',10:'10',11:'J',12:'Q',13:'K',14:'A' };
     let currentCode = '';
     let latestState = null;
+    let lastRaiseTurnKey = '';
 
     const params = new URLSearchParams(location.search);
     if (params.get('room')) document.getElementById('inputCode').value = params.get('room').toUpperCase();
@@ -890,12 +936,22 @@
       document.getElementById('btnRaise').disabled = !canRaise;
       document.getElementById('btnRaise').textContent = st.currentBet === 0 ? '베팅' : '레이즈';
       document.getElementById('btnAllIn').disabled = !myTurn || !me || me.chips <= 0;
+      const sl = document.getElementById('raiseSlider');
+      sl.disabled = !canRaise;
       if (canRaise) {
-        const sl = document.getElementById('raiseSlider');
         sl.min = twoXMin;
         sl.max = maxBet;
-        if (Number(sl.value) < Number(sl.min) || Number(sl.value) > Number(sl.max)) sl.value = sl.min;
+        sl.step = Math.max(5, Math.min(10, st.sb || 10));
+        const turnKey = `${st.handNumber}|${st.street}|${st.turnIdx}|${st.currentBet}`;
+        if (turnKey !== lastRaiseTurnKey || Number(sl.value) < Number(sl.min) || Number(sl.value) > Number(sl.max)) {
+          sl.value = sl.min;
+          lastRaiseTurnKey = turnKey;
+        }
         document.getElementById('raiseVal').textContent = sl.value;
+      } else {
+        lastRaiseTurnKey = '';
+        sl.value = twoXMin;
+        document.getElementById('raiseVal').textContent = '-';
       }
 
       const nextRow = document.getElementById('nextHandRow');
