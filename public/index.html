@@ -176,6 +176,39 @@
       border: 2px solid #fef9c3;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), 0 0 25px rgba(250, 204, 21, 0.6);
     }
+    .flying-deal-card {
+      position: fixed;
+      z-index: 70;
+      width: 34px;
+      height: 48px;
+      border-radius: 6px;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.25) 0%, transparent 62%),
+                  repeating-linear-gradient(45deg, #1d4ed8, #1d4ed8 4px, #1e3a8a 4px, #1e3a8a 8px);
+      border: 1.5px solid #f1f5f9;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.55);
+      transition: transform 205ms cubic-bezier(0.22, 0.85, 0.36, 1), opacity 205ms ease-out;
+      will-change: transform, opacity;
+    }
+    @keyframes seatPopupAnim {
+      0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+      18% { opacity: 1; transform: translate(-50%, 0px) scale(1.06); }
+      72% { opacity: 1; transform: translate(-50%, -4px) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -14px) scale(0.95); }
+    }
+    .seat-action-popup {
+      position: fixed;
+      z-index: 80;
+      pointer-events: none;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      animation: seatPopupAnim 1.15s cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+    }
   </style>
 </head>
 <body class="p-3 flex flex-col items-center justify-center">
@@ -264,18 +297,25 @@
       </div>
       <div id="tableCalloutHost" class="pointer-events-none"></div>
       <div id="tableWinSpotlight" class="hidden table-win-spotlight px-5 py-2 rounded-2xl text-center z-20"><div id="winSpotlightTitle" class="text-sm font-black"></div><div id="winSpotlightSub" class="text-xs font-bold opacity-90"></div></div>
-      <div class="flex items-center gap-2 text-xs font-bold">
-        <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200">PREFLOP</span>
-        <span class="px-3 py-0.5 rounded-full bg-black/50 text-amber-300 flex items-center gap-1.5"><span id="potChipPile"></span><span>총 팟: <span id="potText">0</span></span></span>
+      <div id="feltTopBets" class="w-full grid grid-cols-3 gap-2 min-h-[28px] items-center justify-items-center"></div>
+      <div class="flex flex-col items-center gap-1.5">
+        <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200 text-[11px] font-bold tracking-wider">PREFLOP</span>
+        <div class="px-4 py-1.5 rounded-full bg-black/55 border border-amber-400/60 shadow-lg flex items-center justify-center gap-2">
+          <span id="potChipPile"></span>
+          <span class="text-xs font-bold text-amber-200">총 팟</span>
+          <span id="potText" class="text-base sm:text-lg font-black text-amber-400">0</span>
+        </div>
       </div>
-      <div id="tableBetChips" class="flex flex-wrap items-center justify-center gap-2 min-h-[26px]"></div>
       <div id="communityBox" class="flex gap-1.5 min-h-[72px]"></div>
       <div id="msgText" class="text-xs sm:text-sm bg-black/40 px-3 py-1.5 rounded-lg text-center"></div>
+      <div id="feltBottomBet" class="w-full flex items-center justify-center min-h-[28px]"></div>
     </section>
-
     <section class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div id="myCardsBox" class="flex gap-2"></div>
+        <div class="flex items-center gap-2">
+          <div id="myCardsBox" class="flex gap-2"></div>
+          <button id="btnMyChipsBB" type="button" onclick="toggleBBMode()" title="눌러서 BB / 칩 표시 전환" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/45 text-amber-300 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer">🪙 2,000</button>
+        </div>
         <div class="flex items-center gap-1.5">
           <span id="turnTimerText" class="px-2 py-1 rounded bg-slate-800 text-amber-300 text-xs font-bold">⏳ 30초</span>
           <button id="btnTimeChip" class="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-bold disabled:opacity-35">⏱️ 타임칩 (+30초)</button>
@@ -359,8 +399,22 @@
       // --- Rich Casino Sound Engine (Web Audio API) ---
       let audioCtx = null;
       let soundEnabled = true;
-      let speechUnlocked = false;
       let speakTimer = null;
+      let cachedVoices = [];
+
+      function refreshVoices() {
+        try {
+          if ('speechSynthesis' in window && window.speechSynthesis.getVoices) {
+            cachedVoices = window.speechSynthesis.getVoices() || [];
+          }
+        } catch (e) {}
+      }
+      refreshVoices();
+      try {
+        if ('speechSynthesis' in window && 'onvoiceschanged' in window.speechSynthesis) {
+          window.speechSynthesis.onvoiceschanged = refreshVoices;
+        }
+      } catch (e) {}
 
       function unlockMobileAudio() {
         if (!soundEnabled) return;
@@ -371,7 +425,6 @@
             if (audioCtx.state === 'suspended') {
               audioCtx.resume().catch(() => {});
             }
-            // Play 1-sample silent buffer to unlock Android/iOS WebAudio
             const buf = audioCtx.createBuffer(1, 1, 22050);
             const src = audioCtx.createBufferSource();
             src.buffer = buf;
@@ -380,12 +433,8 @@
           }
         } catch (e) {}
         try {
-          if (!speechUnlocked && 'speechSynthesis' in window) {
-            speechUnlocked = true;
-            const u = new SpeechSynthesisUtterance(' ');
-            u.volume = 0;
-            u.lang = 'ko-KR';
-            window.speechSynthesis.speak(u);
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
           }
         } catch (e) {}
       }
@@ -419,46 +468,222 @@
         osc.stop(t + duration);
       }
 
-      function playChipClink(delay = 0, pitch = 2400, gainVal = 0.09) {
-        const ctx = ensureAudio();
-        if (!ctx) return;
-        const t = ctx.currentTime + delay;
-        // Ceramic chip resonance (two detuned high sine/triangle partials)
-        [pitch, pitch * 1.48].forEach((f, idx) => {
-          const osc = ctx.createOscillator();
+      let cachedNoiseBuf = null;
+      let masterBus = null;
+      function getMasterBus(ctx) {
+        if (masterBus && masterBus.context === ctx) return masterBus;
+        // 3D Poker Room Master Bus: true stereo asymmetric L/R early reflections + warm table reverb + compressor
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-13, ctx.currentTime);
+        comp.knee.setValueAtTime(18, ctx.currentTime);
+        comp.ratio.setValueAtTime(3.0, ctx.currentTime);
+        comp.attack.setValueAtTime(0.0025, ctx.currentTime);
+        comp.release.setValueAtTime(0.15, ctx.currentTime);
+
+        const dryGain = ctx.createGain();
+        dryGain.gain.setValueAtTime(0.90, ctx.currentTime);
+
+        const inputNode = ctx.createGain();
+        inputNode.gain.setValueAtTime(1.0, ctx.currentTime);
+        inputNode.connect(dryGain);
+        dryGain.connect(comp);
+
+        // Asymmetric stereo early reflections for wide 3D room depth
+        const makeTap = (delaySec, gainVal, lpFreq, panVal) => {
+          const d = ctx.createDelay(0.15);
+          d.delayTime.setValueAtTime(delaySec, ctx.currentTime);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(lpFreq, ctx.currentTime);
           const g = ctx.createGain();
-          osc.type = idx === 0 ? 'triangle' : 'sine';
-          osc.frequency.setValueAtTime(f, t);
-          osc.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.045);
-          g.gain.setValueAtTime(gainVal * (idx === 0 ? 1 : 0.65), t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
-          osc.connect(g);
-          g.connect(ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.06);
-        });
+          g.gain.setValueAtTime(gainVal, ctx.currentTime);
+          inputNode.connect(d);
+          d.connect(lp);
+          lp.connect(g);
+          if (typeof ctx.createStereoPanner === 'function') {
+            const p = ctx.createStereoPanner();
+            p.pan.setValueAtTime(panVal, ctx.currentTime);
+            g.connect(p);
+            p.connect(comp);
+          } else {
+            g.connect(comp);
+          }
+        };
+        makeTap(0.016, 0.19, 4400, -0.72);
+        makeTap(0.025, 0.17, 4100,  0.72);
+        makeTap(0.041, 0.11, 2900, -0.45);
+        makeTap(0.056, 0.09, 2500,  0.48);
+
+        comp.connect(ctx.destination);
+        masterBus = inputNode;
+        return masterBus;
       }
 
-      function playNoiseBurst(duration = 0.09, filterFreq = 1200, gainVal = 0.06, delay = 0) {
+      function createPanNode(ctx, panVal = 0) {
+        const dest = getMasterBus(ctx);
+        if (typeof ctx.createStereoPanner === 'function') {
+          const p = ctx.createStereoPanner();
+          p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panVal)), ctx.currentTime);
+          p.connect(dest);
+          return p;
+        }
+        return dest;
+      }
+
+      function getNoiseBuffer(ctx) {
+        if (!cachedNoiseBuf || cachedNoiseBuf.sampleRate !== ctx.sampleRate) {
+          const len = Math.floor(ctx.sampleRate * 1.2);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+          cachedNoiseBuf = buf;
+        }
+        return cachedNoiseBuf;
+      }
+
+      function playNoiseBurst(duration = 0.09, filterFreq = 1200, gainVal = 0.06, delay = 0, q = 1.4, filterType = 'bandpass', endFreq = null, pan = 0) {
         const ctx = ensureAudio();
         if (!ctx) return;
         const t = ctx.currentTime + delay;
-        const bufSize = Math.floor(ctx.sampleRate * duration);
-        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
         const src = ctx.createBufferSource();
-        src.buffer = buf;
+        src.buffer = getNoiseBuffer(ctx);
         const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
+        filter.type = filterType;
         filter.frequency.setValueAtTime(filterFreq, t);
+        if (endFreq && endFreq !== filterFreq) {
+          filter.frequency.exponentialRampToValueAtTime(Math.max(80, endFreq), t + duration);
+        }
+        filter.Q.setValueAtTime(q, t);
         const g = ctx.createGain();
-        g.gain.setValueAtTime(gainVal, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(gainVal, t + Math.min(0.0035, duration * 0.18));
+        g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
         src.connect(filter);
         filter.connect(g);
-        g.connect(ctx.destination);
-        src.start(t);
+        g.connect(createPanNode(ctx, pan));
+        src.start(t, Math.random() * 0.6, duration + 0.015);
+      }
+
+      function playFeltThud(delay = 0, gainVal = 0.11, startFreq = 135, pan = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t = ctx.currentTime + delay;
+        const out = createPanNode(ctx, pan);
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(48, t + 0.052);
+        g.gain.setValueAtTime(gainVal, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.058);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.062);
+      }
+
+      // 4-layer physical clay/ceramic poker chip clack with optional micro-bounce
+      function playChipClink(delay = 0, pitch = 3100, gainVal = 0.15, withBounce = true, pan = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t = ctx.currentTime + delay;
+        const jitter = 0.93 + Math.random() * 0.14;
+        const base = pitch * jitter;
+        const out = createPanNode(ctx, pan);
+
+        // Layer 1: Ultra-crisp edge-to-edge ceramic contact click (3.5ms)
+        playNoiseBurst(0.009, 6800 * jitter, gainVal * 0.85, delay, 1.5, 'highpass', 4200, pan);
+        // Layer 2: Mid-high body impact crack (14ms)
+        playNoiseBurst(0.016, 3900 * jitter, gainVal * 0.55, delay, 2.4, 'bandpass', 2800, pan);
+
+        // Layer 3: 4 inharmonic clay/ceramic modal resonances (short crisp clack)
+        [
+          [base, 0.029, 0.52],
+          [base * 1.47, 0.024, 0.40],
+          [base * 2.09, 0.018, 0.28],
+          [base * 2.78, 0.012, 0.16]
+        ].forEach(([freq, dur, ratio]) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.975, t + dur);
+          g.gain.setValueAtTime(gainVal * ratio, t);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t);
+          osc.stop(t + dur + 0.005);
+        });
+
+        // Layer 4: Natural secondary micro-bounce (20-38ms later)
+        if (withBounce && gainVal > 0.07) {
+          const bounceDelay = delay + 0.020 + Math.random() * 0.018;
+          playChipClink(bounceDelay, pitch * 1.06, gainVal * 0.34, false, pan * 0.7);
+        }
+      }
+
+      // 3D Spatial Poker Chip Shuffle (two stacks interlacing from L/R into center with depth)
+      function playChipShuffle(baseGain = 0.15) {
+        // 1. Ceramic edge scrape as two stacks lift & rub
+        playNoiseBurst(0.065, 2400, baseGain * 0.36, 0, 1.4, 'bandpass', 1500, -0.55);
+        playNoiseBurst(0.065, 2550, baseGain * 0.36, 0.015, 1.4, 'bandpass', 1650, 0.55);
+        // 2. Rapid L/R alternating interlace ticks converging toward center
+        let t = 0.035;
+        for (let i = 0; i < 10; i++) {
+          const progress = i / 9;
+          const pan = (i % 2 === 0 ? -1 : 1) * (0.68 - progress * 0.52);
+          const pitch = 2950 + (i % 4) * 280 + progress * 420;
+          const vol = baseGain * (0.72 + progress * 0.32) * (i % 2 === 0 ? 1.0 : 0.88);
+          playChipClink(t, pitch, vol, i >= 7, pan);
+          t += (0.026 - progress * 0.010) * (0.85 + Math.random() * 0.3);
+        }
+        // 3. Merged stack settles cleanly onto the felt with 3D micro-bounces
+        playFeltThud(t + 0.01, baseGain * 0.72, 128, 0);
+        playChipClink(t + 0.015, 3380, baseGain * 0.92, true, 0.08);
+        playChipClink(t + 0.048, 3680, baseGain * 0.44, false, -0.22);
+        playChipClink(t + 0.082, 3890, baseGain * 0.24, false, 0.26);
+      }
+
+      function playChipCascade(count = 4, spread = 0.032, baseGain = 0.15) {
+        // Wide felt sweep + table thud + near/mid/far 3D stereo chip splash
+        playNoiseBurst(0.06, 1250, baseGain * 0.34, 0, 0.85, 'bandpass', 620, -0.35);
+        playFeltThud(0.014, baseGain * 0.68, 124, -0.08);
+        let t = 0.012;
+        for (let i = 0; i < count; i++) {
+          const progress = count > 1 ? i / (count - 1) : 0.5;
+          // Sweep stereo across table with organic left/right scatter
+          const pan = (i % 2 === 0 ? -1 : 1) * (0.58 - progress * 0.25) + (Math.random() - 0.5) * 0.25;
+          // Near chips brighter/louder, deeper chips slightly warmer
+          const isNear = i % 2 === 0;
+          const pitch = (isNear ? 3050 : 2720) + (i % 4) * 290 + Math.random() * 240;
+          const vol = baseGain * (isNear ? 0.96 : 0.72) * (1 - i * 0.03);
+          playChipClink(t, pitch, Math.max(0.055, vol), i < 4, pan);
+          t += spread * (0.55 + Math.random() * 0.70);
+        }
+        // Spatial settling ticks left & right
+        playChipClink(t + 0.028, 3550, baseGain * 0.48, false, 0.42);
+        playChipClink(t + 0.062, 3780, baseGain * 0.28, false, -0.38);
+      }
+
+      function playChipRake() {
+        // Wide L->R stereo pot-win chip rake with felt brush & trailing clinks
+        playNoiseBurst(0.28, 1450, 0.085, 0, 0.82, 'bandpass', 680, -0.3);
+        playNoiseBurst(0.24, 1200, 0.065, 0.10, 0.85, 'bandpass', 580, 0.35);
+        let t = 0.015;
+        for (let i = 0; i < 13; i++) {
+          const pan = -0.72 + (i / 12) * 1.44;
+          playChipClink(t, 2880 + (i % 4) * 310, 0.12 + (i % 2) * 0.035, i % 3 === 0, pan);
+          t += 0.020 + Math.random() * 0.017;
+        }
+        playFeltThud(t + 0.02, 0.09, 110, 0.45);
+      }
+
+      function playCardSnap(delay = 0, freq = 2900, duration = 0.022, gainVal = 0.11, pan = 0) {
+        // Crisp plastic-coated poker card edge snap + paper body
+        playNoiseBurst(duration * 0.55, freq * 1.45, gainVal * 0.85, delay, 1.9, 'bandpass', freq * 0.95, pan);
+        playNoiseBurst(duration, freq, gainVal * 0.72, delay, 2.2, 'bandpass', freq * 0.7, pan);
+        playNoiseBurst(duration * 0.8, 580, gainVal * 0.42, delay, 1.3, 'bandpass', 360, pan);
       }
 
 
@@ -527,101 +752,168 @@
         ]
       };
 
-      function speakAction(type) {
+      function speakText(text, basePitch = 1.05, baseRate = 1.08) {
         if (!soundEnabled) return;
         try {
           if (!('speechSynthesis' in window)) return;
-          const lines = VOICE_LINES[type];
-          if (!lines || !lines.length) return;
-          window.__lastVoiceIdx = window.__lastVoiceIdx || {};
-          let idx = Math.floor(Math.random() * lines.length);
-          if (lines.length > 1 && idx === window.__lastVoiceIdx[type]) {
-            idx = (idx + 1 + Math.floor(Math.random() * (lines.length - 1))) % lines.length;
-          }
-          window.__lastVoiceIdx[type] = idx;
-          const [text, basePitch, baseRate] = lines[idx];
-
           if (speakTimer) clearTimeout(speakTimer);
           const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
           if (wasSpeaking) window.speechSynthesis.cancel();
 
           const runSpeak = () => {
             try {
+              if (window.speechSynthesis.paused) window.speechSynthesis.resume();
               const utter = new SpeechSynthesisUtterance(text);
               utter.lang = 'ko-KR';
-              const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-              const koVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko') && /google|yuna|sora|natural/i.test(v.name))
-                || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+              const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : (window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : []);
+              const koVoices = voices.filter(v => v.lang && v.lang.toLowerCase().replace('_', '-').startsWith('ko'));
+              const koVoice = koVoices.find(v => v.localService && /google|samsung|yuna|sora|natural/i.test(v.name))
+                || koVoices.find(v => v.localService)
+                || koVoices.find(v => /google|yuna|sora|natural/i.test(v.name))
+                || koVoices[0];
               if (koVoice) utter.voice = koVoice;
               utter.pitch = Math.max(0.7, Math.min(1.5, basePitch + (Math.random() * 0.06 - 0.03)));
               utter.rate = Math.max(0.85, Math.min(1.4, baseRate + (Math.random() * 0.05 - 0.025)));
               utter.volume = 1.0;
+              window.__currentUtter = utter;
+              utter.onend = () => { if (window.__currentUtter === utter) window.__currentUtter = null; };
+              utter.onerror = () => { if (window.__currentUtter === utter) window.__currentUtter = null; };
               window.speechSynthesis.speak(utter);
             } catch (e) {}
           };
 
-          // Android Chrome swallows speak() if called on the same tick as cancel()
+          // Android native TTS binder needs ~150ms after cancel()
           if (wasSpeaking) {
-            speakTimer = setTimeout(runSpeak, 60);
+            speakTimer = setTimeout(runSpeak, 150);
           } else {
             runSpeak();
           }
         } catch (e) {}
       }
 
+      function speakAction(type) {
+        if (!soundEnabled) return;
+        const lines = VOICE_LINES[type];
+        if (!lines || !lines.length) return;
+        window.__lastVoiceIdx = window.__lastVoiceIdx || {};
+        let idx = Math.floor(Math.random() * lines.length);
+        if (lines.length > 1 && idx === window.__lastVoiceIdx[type]) {
+          idx = (idx + 1 + Math.floor(Math.random() * (lines.length - 1))) % lines.length;
+        }
+        window.__lastVoiceIdx[type] = idx;
+        const [text, basePitch, baseRate] = lines[idx];
+        speakText(text, basePitch, baseRate);
+      }
+
       const SFX = {
-        deal: () => playNoiseBurst(0.05, 2200, 0.07, 0),
+        deal: (delay = 0, panVal = null) => {
+          const pan = panVal === null ? (Math.random() - 0.5) * 0.35 : Math.max(-0.75, Math.min(0.75, panVal));
+          // Crisp dealer thumb-flick + card-stock snap + directional felt glide
+          playNoiseBurst(0.010, 4600, 0.12, delay, 2.0, 'bandpass', 3000, pan * 0.4);
+          playCardSnap(delay + 0.004, 3150, 0.020, 0.125, pan * 0.7);
+          playNoiseBurst(0.075, 1950, 0.062, delay + 0.014, 0.92, 'bandpass', 760, pan);
+        },
+        dealStreet: (count = 1) => {
+          for (let i = 0; i < count; i++) {
+            const pan = count === 3 ? (i - 1) * 0.38 : (Math.random() - 0.5) * 0.2;
+            SFX.deal(i * 0.105, pan);
+          }
+        },
         shuffle: () => {
-          for (let i = 0; i < 8; i++) playNoiseBurst(0.035, 1800 + i * 120, 0.055, i * 0.045);
+          // 5-phase 3D casino riffle & bridge shuffle
+          // 1. Cut & split deck left/right on padded felt
+          playNoiseBurst(0.060, 1280, 0.065, 0, 1.0, 'bandpass', 700, -0.48);
+          playFeltThud(0.025, 0.06, 112, -0.42);
+          playNoiseBurst(0.058, 1380, 0.062, 0.038, 1.0, 'bandpass', 760, 0.48);
+          playFeltThud(0.060, 0.055, 116, 0.42);
+          // 2. Wide stereo alternating L/R riffle flutter (22 crisp plastic-card snaps)
+          let t = 0.088;
+          for (let i = 0; i < 22; i++) {
+            const prog = i / 21;
+            const step = Math.max(0.011, 0.025 - i * 0.00065) * (0.84 + Math.random() * 0.32);
+            const pan = (i % 2 === 0 ? -1 : 1) * (0.62 - prog * 0.48);
+            const freq = 2350 + prog * 1150 + Math.random() * 190;
+            playCardSnap(t, freq, 0.016, 0.088 + (i % 2) * 0.026, pan);
+            t += step;
+          }
+          // 3. Silky bridge waterfall cascade (bent halves springing together)
+          for (let j = 0; j < 9; j++) {
+            const jp = j / 8;
+            const pan = (jp - 0.5) * 0.55;
+            playNoiseBurst(0.024, 2450 - j * 130, 0.062, t + 0.012 + j * 0.012, 1.4, 'bandpass', 1050, pan);
+            if (j % 2 === 0) playCardSnap(t + 0.014 + j * 0.012, 2600 - j * 90, 0.013, 0.052, pan);
+          }
+          // 4. Crisp dealer square-up double tap on table
+          playCardSnap(t + 0.135, 1950, 0.022, 0.095, -0.08);
+          playFeltThud(t + 0.140, 0.085, 122, -0.05);
+          playCardSnap(t + 0.215, 1750, 0.020, 0.075, 0.08);
+          playFeltThud(t + 0.220, 0.070, 110, 0.05);
         },
         check: () => {
-          playTone(150, 0.06, 'triangle', 0.14, 0);
-          playTone(135, 0.06, 'triangle', 0.12, 0.11);
+          // Realistic double knuckle-knock on padded poker rail
+          playFeltThud(0, 0.18, 162, 0);
+          playNoiseBurst(0.018, 640, 0.085, 0, 1.6, 'bandpass', 340, 0);
+          playFeltThud(0.118, 0.15, 148, 0.05);
+          playNoiseBurst(0.018, 590, 0.072, 0.118, 1.6, 'bandpass', 320, 0.05);
           speakAction('check');
         },
-        fold: () => { playNoiseBurst(0.14, 900, 0.06, 0); speakAction('fold'); },
+        fold: () => {
+          // Two cards tossed briskly onto the felt
+          playCardSnap(0, 2300, 0.016, 0.075, -0.15);
+          playNoiseBurst(0.085, 1650, 0.068, 0.008, 0.95, 'bandpass', 720, -0.1);
+          playCardSnap(0.058, 2100, 0.016, 0.065, 0.12);
+          playNoiseBurst(0.095, 1450, 0.058, 0.066, 0.95, 'bandpass', 640, 0.15);
+          speakAction('fold');
+        },
         call: () => {
-          playChipClink(0, 2300, 0.09);
-          playChipClink(0.06, 2650, 0.08);
+          playChipCascade(3, 0.034, 0.15);
           speakAction('call');
         },
         bet: () => {
-          playChipClink(0, 2200, 0.09);
-          playChipClink(0.05, 2500, 0.09);
-          playChipClink(0.10, 2850, 0.08);
+          playChipCascade(5, 0.029, 0.16);
           speakAction('bet');
         },
         raise: () => {
-          playChipClink(0, 2100, 0.10);
-          playChipClink(0.045, 2450, 0.10);
-          playChipClink(0.09, 2800, 0.09);
-          playChipClink(0.135, 3150, 0.08);
-          playTone(587.33, 0.11, 'triangle', 0.06, 0.06);
+          playChipShuffle(0.15);
+          setTimeout(() => playChipCascade(5, 0.024, 0.16), 130);
           speakAction('raise');
         },
         allin: () => {
-          for (let i = 0; i < 6; i++) playChipClink(i * 0.035, 2000 + i * 220, 0.11);
-          playTone(220, 0.25, 'sawtooth', 0.05, 0);
-          playTone(440, 0.28, 'triangle', 0.08, 0.05);
-          playTone(659.25, 0.32, 'triangle', 0.08, 0.10);
+          // Dramatic 3D double-stack shove + stereo chip riffle splash
+          playFeltThud(0, 0.24, 92, 0);
+          playNoiseBurst(0.13, 1100, 0.09, 0, 0.82, 'bandpass', 480, -0.3);
+          playChipShuffle(0.17);
+          setTimeout(() => playChipCascade(8, 0.022, 0.17), 110);
           speakAction('allin');
         },
         chip: () => {
-          playChipClink(0, 2400, 0.08);
-          playChipClink(0.05, 2750, 0.07);
+          playChipShuffle(0.14);
+        },
+        myTurn: () => {
+          // Soft casino turn-reminder chime
+          playTone(880, 0.09, 'sine', 0.045, 0);
+          playTone(1174.66, 0.14, 'sine', 0.04, 0.07);
         },
         win: () => {
-          playTone(523.25, 0.14, 'triangle', 0.09, 0);
-          playTone(659.25, 0.14, 'triangle', 0.09, 0.09);
-          playTone(783.99, 0.24, 'triangle', 0.10, 0.18);
-          playTone(1046.5, 0.30, 'triangle', 0.08, 0.28);
+          playChipRake();
+          playTone(523.25, 0.15, 'triangle', 0.075, 0.12);
+          playTone(659.25, 0.15, 'triangle', 0.075, 0.21);
+          playTone(783.99, 0.24, 'triangle', 0.085, 0.30);
+          playTone(1046.5, 0.32, 'triangle', 0.07, 0.40);
           speakAction('win');
         }
       };
+    if (/Android/i.test(navigator.userAgent) && /KAKAOTALK/i.test(navigator.userAgent)) {
+      const warn = document.createElement('div');
+      warn.className = 'fixed bottom-3 left-3 right-3 z-50 px-3 py-2.5 rounded-xl bg-amber-950/95 border border-amber-400/60 text-amber-100 text-xs flex items-center justify-between gap-2 shadow-xl';
+      warn.innerHTML = '<span>📱 카카오톡 인앱 브라우저에서는 음성이 막힐 수 있어요. 오른쪽 위 <b>⋮ → 다른 브라우저로 열기(Chrome)</b>를 이용해 주세요!</span><button onclick="this.parentElement.remove()" class="px-2 py-1 rounded bg-amber-500/20 text-amber-200 font-bold shrink-0">닫기</button>';
+      document.body.appendChild(warn);
+    }
+
     document.getElementById('btnSoundOn').onclick = () => {
       soundEnabled = !soundEnabled;
       document.getElementById('btnSoundOn').textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
-      if (soundEnabled) SFX.check();
+      if (soundEnabled) { SFX.chip(); speakText('사운드가 켜졌습니다!'); }
     };
 
     const SUIT = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
@@ -629,6 +921,140 @@
     let currentCode = '';
     let latestState = null;
     let lastRaiseTurnKey = '';
+    let dealingActive = false;
+    let showBB = false;
+    function formatChips(amount) {
+      const n = Number(amount) || 0;
+      if (showBB && latestState && latestState.bb > 0) {
+        const val = n / latestState.bb;
+        const s = Number.isInteger(val) ? String(val) : val.toFixed(1).replace(/\.0$/, '');
+        return `${s} BB`;
+      }
+      return n.toLocaleString();
+    }
+    function formatActionText(str) {
+      if (!showBB || !str) return str;
+      return String(str).replace(/(\d[\d,]*)/g, (m) => {
+        const num = Number(m.replace(/,/g, ''));
+        return Number.isFinite(num) && num > 0 ? formatChips(num) : m;
+      });
+    }
+    function refreshOnlineChipDisplays() {
+      const st = latestState;
+      if (!st) return;
+      renderOnlineCards(st);
+      document.getElementById('potText').textContent = formatChips(st.pot);
+      const feltTopEl = document.getElementById('feltTopBets');
+      const feltBottomEl = document.getElementById('feltBottomBet');
+      const oppPlayers = st.players.filter(pl => pl.seat !== st.mySeat);
+      if (feltTopEl) {
+        feltTopEl.innerHTML = oppPlayers.map(pl =>
+          pl.bet > 0 && !pl.busted
+            ? `<div class="px-2.5 py-0.5 rounded-full bg-black/55 border border-amber-400/55 shadow-md flex items-center">${renderChipStackHTML(pl.bet)}</div>`
+            : `<div class="h-[26px]"></div>`
+        ).join('');
+      }
+      const me = st.players[st.mySeat];
+      if (feltBottomEl) {
+        feltBottomEl.innerHTML = (me && me.bet > 0 && !me.busted)
+          ? `<div class="px-3 py-0.5 rounded-full bg-black/60 border border-amber-400/60 shadow-md flex items-center">${renderChipStackHTML(me.bet)}</div>`
+          : '';
+      }
+      const myChipBtn = document.getElementById('btnMyChipsBB');
+      if (myChipBtn && me) {
+        myChipBtn.textContent = `🪙 ${formatChips(me.chips)}`;
+        myChipBtn.className = showBB
+          ? 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/70 text-cyan-200 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/45 text-amber-300 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer';
+      }
+      const toCall = me ? Math.max(0, st.currentBet - me.bet) : 0;
+      document.getElementById('btnCall').textContent = toCall > 0 ? `콜 (${formatChips(Math.min(me.chips, toCall))})` : '콜';
+      const sl = document.getElementById('raiseSlider');
+      if (sl && !sl.disabled) {
+        const v = Number(sl.value);
+        document.getElementById('raiseVal').textContent = formatChips(v);
+        document.getElementById('btnRaise').textContent = `${st.currentBet === 0 ? '베팅' : '레이즈'} ${formatChips(v)}`;
+      }
+    }
+    window.toggleBBMode = () => {
+      showBB = !showBB;
+      refreshOnlineChipDisplays();
+    };
+    let dealtCountBySeat = {};
+    let dealTimers = [];
+
+      function launchFlyingCard(fromEl, toEl, onLand) {
+        if (!fromEl || !toEl) {
+          SFX.deal(0, 0);
+          if (onLand) onLand();
+          return;
+        }
+        const fr = fromEl.getBoundingClientRect();
+        const tr = toEl.getBoundingClientRect();
+        const sx = fr.left + fr.width / 2;
+        const sy = fr.top + fr.height / 2;
+        const tx = tr.left + tr.width / 2;
+        const ty = tr.top + tr.height / 2;
+        const pan = Math.max(-0.75, Math.min(0.75, (tx - sx) / (window.innerWidth * 0.42)));
+        SFX.deal(0, pan);
+
+        const card = document.createElement('div');
+        card.className = 'flying-deal-card';
+        card.style.left = `${sx - 17}px`;
+        card.style.top = `${sy - 24}px`;
+        card.style.transform = 'translate(0px, 0px) scale(0.82) rotate(-16deg)';
+        card.style.opacity = '0.96';
+        document.body.appendChild(card);
+
+        const dx = tx - sx;
+        const dy = ty - sy;
+        const rot = (Math.random() - 0.5) * 16;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            card.style.transform = `translate(${dx}px, ${dy}px) scale(1.02) rotate(${rot}deg)`;
+            card.style.opacity = '1';
+          });
+        });
+
+        setTimeout(() => {
+          card.remove();
+          if (onLand) onLand();
+        }, 210);
+      }
+
+    function renderOnlineCards(st) {
+      if (!st) return;
+      document.getElementById('playersGrid').innerHTML = st.players.map(p => {
+        const t = p.lastActionType;
+        let actCls = 'bg-slate-800 text-slate-300';
+        if (t === 'allin' || p.allIn) actCls = 'bg-rose-600/35 text-rose-200 border border-rose-400 font-extrabold animate-pulse';
+        else if (t === 'raise') actCls = 'bg-orange-500/30 text-orange-200 border border-orange-400 font-extrabold';
+        else if (t === 'bet') actCls = 'bg-amber-500/30 text-amber-200 border border-amber-400 font-bold';
+        else if (t === 'call') actCls = 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-bold';
+        else if (t === 'check') actCls = 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
+        const limit = dealingActive ? (dealtCountBySeat[p.seat] || 0) : 2;
+        const visCards = p.cards.length ? p.cards.slice(0, limit) : [];
+        const visBackCount = p.cards.length ? 0 : Math.min(p.cardCount || 0, limit);
+        return `
+        <div data-seat="${p.seat}" class="relative p-2 rounded-xl bg-slate-900 border transition-all ${st.handOver && st.winnerSeats?.length ? (st.winnerSeats.includes(p.seat) ? 'seat-winner' : 'seat-loser') : (!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800')} text-xs">
+          ${st.handOver && st.winnerSeats?.includes(p.seat) ? '<div class="win-badge-pill">🏆 WIN</div>' : ''}
+          <div class="font-bold flex items-center justify-between">
+            <span class="truncate">${p.name} ${p.seat === st.dealerIdx ? '🟡D' : ''}</span>
+            <span onclick="toggleBBMode()" title="눌러서 BB / 칩 표시 전환" class="${showBB ? 'text-cyan-300' : 'text-amber-400'} cursor-pointer underline decoration-dotted underline-offset-2">${formatChips(p.chips)}</span>
+          </div>
+          <div class="flex items-center justify-between gap-1 mt-1">
+            <span class="px-1.5 py-0.5 rounded text-[10px] ${actCls}">${formatActionText(p.lastAction || (p.folded ? '폴드' : '대기'))}</span>
+            <span class="text-cyan-300 text-[10px]">⏱️×${p.timeChips}</span>
+          </div>
+          <div class="flex gap-1 mt-1.5 min-h-[40px]">${visCards.length ? visCards.map(c => cardHTML(c, st.winningCardIds)).join('') : Array(visBackCount).fill('<div class="card back" style="width:28px;height:40px"></div>').join('')}</div>
+        </div>
+      `;
+      }).join('');
+
+      const me = st.players[st.mySeat];
+      const myLimit = dealingActive ? (dealtCountBySeat[st.mySeat] || 0) : 2;
+      document.getElementById('myCardsBox').innerHTML = me ? me.cards.slice(0, myLimit).map(c => cardHTML(c, st.winningCardIds)).join('') : '';
+    }
 
     const params = new URLSearchParams(location.search);
     if (params.get('room')) document.getElementById('inputCode').value = params.get('room').toUpperCase();
@@ -684,7 +1110,7 @@
       } catch (e) {}
     });
 
-    document.getElementById('raiseSlider').oninput = (e) => { document.getElementById('raiseVal').textContent = e.target.value; };
+    document.getElementById('raiseSlider').oninput = (e) => { const v = Number(e.target.value); document.getElementById('raiseVal').textContent = formatChips(v); document.getElementById('btnRaise').textContent = `${latestState && latestState.currentBet === 0 ? '베팅' : '레이즈'} ${formatChips(v)}`; };
     document.getElementById('btnFold').onclick = () => socket.emit('action', { code: currentCode, type: 'fold' });
     document.getElementById('btnCheck').onclick = () => socket.emit('action', { code: currentCode, type: 'check' });
     document.getElementById('btnCall').onclick = () => socket.emit('action', { code: currentCode, type: 'call' });
@@ -707,7 +1133,8 @@
       else if (b.dataset.preset === 'allin') t = maxT;
       t = Math.min(maxT, Math.max(minT, t));
       sl.value = t;
-      document.getElementById('raiseVal').textContent = t;
+      document.getElementById('raiseVal').textContent = formatChips(t);
+      document.getElementById('btnRaise').textContent = `${latestState && latestState.currentBet === 0 ? '베팅' : '레이즈'} ${formatChips(t)}`;
     });
     document.getElementById('btnLeaveRoom').onclick = () => {
       socket.emit('leaveRoom', { code: currentCode });
@@ -744,22 +1171,81 @@
 
 
     socket.on('shuffle', () => {
+      dealTimers.forEach(clearTimeout);
+      dealTimers = [];
+      dealingActive = true;
+      dealtCountBySeat = {};
       SFX.shuffle();
       const ov = document.getElementById('shuffleOverlay');
-      if (!ov) return;
-      ov.classList.remove('hidden');
-      setTimeout(() => ov.classList.add('hidden'), 560);
+      if (ov) ov.classList.remove('hidden');
+      if (latestState) renderOnlineCards(latestState);
+
+      dealTimers.push(setTimeout(() => {
+        if (ov) ov.classList.add('hidden');
+        const st = latestState;
+        if (!st || !st.players || !st.players.length) {
+          dealingActive = false;
+          if (st) renderOnlineCards(st);
+          return;
+        }
+        // Clockwise 2 rounds starting left of dealer
+        const n = st.players.length;
+        const order = [];
+        for (let r = 0; r < 2; r++) {
+          for (let step = 1; step <= n; step++) {
+            const idx = (st.dealerIdx + step) % n;
+            const pl = st.players[idx];
+            if (pl && !pl.busted) order.push(pl.seat);
+          }
+        }
+        if (!order.length) {
+          dealingActive = false;
+          renderOnlineCards(st);
+          return;
+        }
+        const tableEl = document.getElementById('pokerTableEl');
+        order.forEach((seat, i) => {
+          dealTimers.push(setTimeout(() => {
+            const targetEl = seat === st.mySeat
+              ? document.getElementById('myCardsBox')
+              : document.querySelector(`[data-seat="${seat}"]`);
+            launchFlyingCard(tableEl, targetEl, () => {
+              dealtCountBySeat[seat] = (dealtCountBySeat[seat] || 0) + 1;
+              if (latestState) renderOnlineCards(latestState);
+              if (i === order.length - 1) {
+                dealingActive = false;
+                if (latestState) renderOnlineCards(latestState);
+              }
+            });
+          }, i * 145));
+        });
+      }, 690));
     });
 
     socket.on('callout', ({ name, label, style }) => {
       if (SFX[style]) SFX[style]();
-      const host = document.getElementById('tableCalloutHost');
-      if (!host) return;
-      const d = document.createElement('div');
-      d.className = `action-callout callout-${style}`;
-      d.textContent = `${name} · ${label}`;
-      host.innerHTML = '';
-      host.appendChild(d);
+      let anchorEl = document.getElementById('pokerTableEl');
+      let isBottom = false;
+      if (latestState && latestState.players) {
+        const actor = latestState.players.find(pl => pl.name === name);
+        if (actor) {
+          if (actor.seat === latestState.mySeat) {
+            anchorEl = document.getElementById('feltBottomBet') || document.getElementById('myCardsBox');
+            isBottom = true;
+          } else {
+            anchorEl = document.querySelector(`[data-seat="${actor.seat}"]`) || anchorEl;
+          }
+        }
+      }
+      if (!anchorEl) return;
+      const rect = anchorEl.getBoundingClientRect();
+      const pop = document.createElement('div');
+      pop.className = `seat-action-popup callout-${style}`;
+      pop.textContent = formatActionText(label);
+      pop.style.left = `${rect.left + rect.width / 2}px`;
+      pop.style.top = isBottom ? `${rect.top - 10}px` : `${rect.bottom + 4}px`;
+      document.body.appendChild(pop);
+      setTimeout(() => pop.remove(), 1180);
     });
 
     socket.on('errorMsg', (m) => {
@@ -829,7 +1315,7 @@
         }
         if (chips.length === 0) chips.push('chip-red');
         const stackHtml = chips.map((cls, i) => `<span class="poker-chip ${cls}" style="bottom:${i * 3}px; z-index:${i + 1};"></span>`).join('');
-        return `<span class="chip-stack chip-toss-anim"><span class="chip-pile" style="height:${22 + (chips.length - 1) * 3}px">${stackHtml}</span><span class="text-xs font-extrabold text-amber-300 drop-shadow">${amount.toLocaleString()}</span></span>`;
+        return `<span class="chip-stack chip-toss-anim"><span class="chip-pile" style="height:${22 + (chips.length - 1) * 3}px">${stackHtml}</span><span class="text-xs font-extrabold text-amber-300 drop-shadow">${formatChips(amount)}</span></span>`;
       }
 
     function cardHTML(c, winIds) {
@@ -845,6 +1331,7 @@
     }
 
     socket.on('state', (st) => {
+      const prevState = latestState;
       latestState = st;
       currentCode = st.code;
       try {
@@ -870,40 +1357,41 @@
         document.getElementById('waitingBox').classList.add('hidden');
       }
 
-      document.getElementById('playersGrid').innerHTML = st.players.map(p => {
-        const t = p.lastActionType;
-        let actCls = 'bg-slate-800 text-slate-300';
-        if (t === 'allin' || p.allIn) actCls = 'bg-rose-600/35 text-rose-200 border border-rose-400 font-extrabold animate-pulse';
-        else if (t === 'raise') actCls = 'bg-orange-500/30 text-orange-200 border border-orange-400 font-extrabold';
-        else if (t === 'bet') actCls = 'bg-amber-500/30 text-amber-200 border border-amber-400 font-bold';
-        else if (t === 'call') actCls = 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-bold';
-        else if (t === 'check') actCls = 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
-        return `
-        <div class="relative p-2 rounded-xl bg-slate-900 border transition-all ${st.handOver && st.winnerSeats?.length ? (st.winnerSeats.includes(p.seat) ? 'seat-winner' : 'seat-loser') : (!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800')} text-xs">
-          ${st.handOver && st.winnerSeats?.includes(p.seat) ? '<div class="win-badge-pill">🏆 WIN</div>' : ''}
-          <div class="font-bold flex items-center justify-between">
-            <span class="truncate">${p.name} ${p.seat === st.dealerIdx ? '🟡D' : ''}</span>
-            <span class="text-amber-400">${p.chips.toLocaleString()}</span>
-          </div>
-          <div class="flex items-center justify-between gap-1 mt-1">
-            <span class="px-1.5 py-0.5 rounded text-[10px] ${actCls}">${p.lastAction || (p.folded ? '폴드' : '대기')}</span>
-            ${p.bet > 0 ? renderChipStackHTML(p.bet) : `<span class="text-cyan-300 text-[10px]">⏱️×${p.timeChips}</span>`}
-          </div>
-          <div class="flex gap-1 mt-1.5">${p.cards.length ? p.cards.map(c => cardHTML(c, st.winningCardIds)).join('') : Array(p.cardCount).fill('<div class="card back" style="width:28px;height:40px"></div>').join('')}</div>
-        </div>
-      `;
-      }).join('');
+      renderOnlineCards(st);
 
       document.getElementById('streetText').textContent = st.street;
-      document.getElementById('potText').textContent = st.pot.toLocaleString();
+      document.getElementById('potText').textContent = formatChips(st.pot);
       document.getElementById('potChipPile').innerHTML = st.pot > 0 ? renderChipStackHTML(st.pot).replace(/<span class="text-xs[^>]*>.*?<\/span>/, '') : '';
-      document.getElementById('tableBetChips').innerHTML = st.players
-        .filter(pl => pl.bet > 0 && !pl.busted)
-        .map(pl => `<div class="px-2.5 py-1 rounded-full bg-black/45 border border-amber-400/40 flex items-center gap-1.5 shadow-md"><span class="text-[11px] font-semibold text-emerald-100">${pl.name}</span>${renderChipStackHTML(pl.bet)}</div>`)
-        .join('');
+      const feltTopEl = document.getElementById('feltTopBets');
+      const feltBottomEl = document.getElementById('feltBottomBet');
+      const oppPlayers = st.players.filter(pl => pl.seat !== st.mySeat);
+      if (feltTopEl) {
+        feltTopEl.className = `w-full grid ${oppPlayers.length <= 1 ? 'grid-cols-1' : oppPlayers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 min-h-[28px] items-center justify-items-center`;
+        feltTopEl.innerHTML = oppPlayers.map(pl =>
+          pl.bet > 0 && !pl.busted
+            ? `<div class="px-2.5 py-0.5 rounded-full bg-black/55 border border-amber-400/55 shadow-md flex items-center">${renderChipStackHTML(pl.bet)}</div>`
+            : `<div class="h-[26px]"></div>`
+        ).join('');
+      }
+      const meForBet = st.players[st.mySeat];
+      const myChipBtn = document.getElementById('btnMyChipsBB');
+      if (myChipBtn && meForBet) {
+        myChipBtn.textContent = `🪙 ${formatChips(meForBet.chips)}`;
+        myChipBtn.className = showBB
+          ? 'px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/70 text-cyan-200 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/45 text-amber-300 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer';
+      }
+      if (feltBottomEl) {
+        feltBottomEl.innerHTML = (meForBet && meForBet.bet > 0 && !meForBet.busted)
+          ? `<div class="px-3 py-0.5 rounded-full bg-black/60 border border-amber-400/60 shadow-md flex items-center">${renderChipStackHTML(meForBet.bet)}</div>`
+          : '';
+      }
       document.getElementById('msgText').textContent = st.message;
       const wsEl = document.getElementById('tableWinSpotlight');
-      if (st.handOver && st.winnerSeats?.length && (!latestState || !latestState.handOver)) { SFX.win(); }
+      const prevCommLen = prevState && prevState.handNumber === st.handNumber ? (prevState.community?.length || 0) : 0;
+      const curCommLen = st.community?.length || 0;
+      if (curCommLen > prevCommLen) { SFX.dealStreet(curCommLen - prevCommLen); }
+      if (st.handOver && st.winnerSeats?.length && (!prevState || !prevState.handOver)) { SFX.win(); }
       if (st.handOver && st.winnerSeats?.length) {
         const wNames = st.winnerSeats.map(s => st.players[s]?.name).filter(Boolean).join(' & ');
         document.getElementById('winSpotlightTitle').textContent = `🏆 ${wNames} WIN!`;
@@ -915,15 +1403,17 @@
       document.getElementById('communityBox').innerHTML = st.community.map(c => cardHTML(c, st.winningCardIds)).join('');
 
       const me = st.players[st.mySeat];
-      document.getElementById('myCardsBox').innerHTML = me ? me.cards.map(c => cardHTML(c, st.winningCardIds)).join('') : '';
+      // myCardsBox rendered via renderOnlineCards(st)
 
       const myTurn = st.started && !st.handOver && !st.gameOver && st.turnIdx === st.mySeat && me && !me.folded && !me.allIn && !me.busted;
+      const wasMyTurn = !!(prevState && prevState.started && !prevState.handOver && prevState.turnIdx === prevState.mySeat && prevState.handNumber === st.handNumber);
+      if (myTurn && !wasMyTurn) { SFX.myTurn(); }
       const toCall = me ? Math.max(0, st.currentBet - me.bet) : 0;
 
       document.getElementById('btnFold').disabled = !myTurn || toCall === 0;
       document.getElementById('btnCheck').disabled = !myTurn || toCall > 0;
       document.getElementById('btnCall').disabled = !myTurn || toCall === 0;
-      document.getElementById('btnCall').textContent = toCall > 0 ? `콜 (${Math.min(me.chips, toCall)})` : '콜';
+      document.getElementById('btnCall').textContent = toCall > 0 ? `콜 (${formatChips(Math.min(me.chips, toCall))})` : '콜';
 
       const tcBtn = document.getElementById('btnTimeChip');
       tcBtn.disabled = !myTurn || !me || me.timeChips <= 0;
@@ -947,7 +1437,8 @@
           sl.value = sl.min;
           lastRaiseTurnKey = turnKey;
         }
-        document.getElementById('raiseVal').textContent = sl.value;
+        document.getElementById('raiseVal').textContent = formatChips(Number(sl.value));
+        document.getElementById('btnRaise').textContent = `${st.currentBet === 0 ? '베팅' : '레이즈'} ${formatChips(Number(sl.value))}`;
       } else {
         lastRaiseTurnKey = '';
         sl.value = twoXMin;
