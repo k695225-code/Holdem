@@ -24,11 +24,16 @@
     @media (max-width: 640px) { input, select { font-size: 16px !important; } }
     .poker-table { background: radial-gradient(ellipse at center, #14533b, #092c1f); border: 8px solid #2a1810; box-shadow: inset 0 0 36px rgba(0,0,0,.65), 0 0 0 3px #4a2c1d; }
     .card {
-      width: 54px; height: 76px; border-radius: 9px;
+      width: 46px; height: 66px; border-radius: 8px;
       background: linear-gradient(155deg, #ffffff 0%, #f8fafc 60%, #e2e8f0 100%);
       color: #0f172a; display: flex; flex-direction: column; justify-content: space-between;
-      padding: 4px 5px; font-weight: 800; position: relative; overflow: hidden;
+      padding: 3px 4px; font-weight: 800; position: relative; overflow: hidden; flex-shrink: 0;
       box-shadow: 0 6px 14px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.9);
+    }
+    .card.mini { width: 32px; height: 46px; padding: 2px 3px; border-radius: 5px; }
+    @media (min-width: 640px) {
+      .card { width: 58px; height: 82px; padding: 4px 5px; border-radius: 9px; }
+      .card.mini { width: 38px; height: 54px; }
     }
     .card::before { content: ''; position: absolute; inset: 3px; border-radius: 6px; border: 1px solid rgba(148,163,184,.28); pointer-events: none; }
     .card.court::before { border-color: rgba(234,179,8,.5); background: radial-gradient(circle at center, rgba(250,204,21,.1), transparent 70%); }
@@ -263,19 +268,23 @@
   </div>
 
   <!-- Game Table -->
-  <div id="gameView" class="hidden w-full max-w-3xl space-y-2.5">
-    <header class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
-      <div>
-        <div class="text-sm font-bold">방: <span id="roomCodeText" class="text-amber-400"></span> (<span id="maxPText">3</span>인)</div>
-        <div id="blindText" class="text-xs text-slate-400">블라인드 10 / 20</div>
+  <div id="gameView" class="hidden w-full max-w-2xl flex flex-col gap-2 pb-1">
+    <!-- Compact 1-Row Mobile Header -->
+    <header class="flex items-center justify-between gap-1.5 bg-slate-900/95 border border-slate-800 rounded-xl px-2.5 py-1.5">
+      <div class="min-w-0 leading-tight">
+        <div class="flex items-center gap-1.5 text-xs font-extrabold">
+          <span class="text-amber-400">#<span id="roomCodeText"></span></span>
+          <span class="text-slate-400 font-semibold">(<span id="maxPText">3</span>인)</span>
+          <span id="timerText" class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-bold">⏱️ 10:00</span>
+        </div>
+        <div id="blindText" class="text-[11px] text-slate-400 truncate">블라인드 10 / 20</div>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <span id="timerText" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 text-xs font-bold">⏱️ 10:00</span>
-        <button id="btnSoundOn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">🔊 소리</button>
-        <button id="btnTheme" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨 테마</button>
-        <button id="btnOpenBlinds" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️ 블라인드 수정</button>
-        <button id="btnCopyInvite" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold">🔗 초대 링크 복사</button>
-        <button id="btnLeaveRoom" class="px-2.5 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 text-xs font-bold">🚪 나가기</button>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btnSoundOn" title="소리 켜기/끄기" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">🔊</button>
+        <button id="btnTheme" title="테마 변경" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-bold">🎨</button>
+        <button id="btnOpenBlinds" title="블라인드 수정" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">⚙️</button>
+        <button id="btnCopyInvite" title="초대 링크 복사" class="px-2 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold">🔗 초대</button>
+        <button id="btnLeaveRoom" title="방 나가기" class="px-2 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 text-xs font-bold">🚪</button>
       </div>
     </header>
 
@@ -285,9 +294,11 @@
       <button id="btnStart" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm">게임 시작하기</button>
     </div>
 
-    <div id="playersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    <!-- Opponents Only Row (1-to-1 aligned directly above green felt top bets) -->
+    <div id="playersGrid" class="grid grid-cols-2 gap-1.5 sm:gap-2"></div>
 
-    <section id="pokerTableEl" class="poker-table theme-emerald rounded-3xl p-4 flex flex-col items-center gap-3 relative overflow-hidden">
+    <!-- Center Oval Poker Felt Table -->
+    <section id="pokerTableEl" class="poker-table theme-emerald rounded-[36px] sm:rounded-[56px] px-3 py-3 sm:px-6 sm:py-5 flex flex-col items-center justify-between gap-2 relative overflow-hidden">
       <div id="shuffleOverlay" class="hidden absolute inset-0 z-20 bg-black/55 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 pointer-events-none">
         <div class="relative w-20 h-16 flex items-center justify-center">
           <div class="card back shuffle-card-l absolute" style="width:42px;height:60px"></div>
@@ -296,59 +307,86 @@
         <span class="text-xs font-extrabold text-amber-300 bg-black/70 px-3 py-1 rounded-full border border-amber-400/50">🃏 덱 셔플 중...</span>
       </div>
       <div id="tableCalloutHost" class="pointer-events-none"></div>
-      <div id="tableWinSpotlight" class="hidden table-win-spotlight px-5 py-2 rounded-2xl text-center z-20"><div id="winSpotlightTitle" class="text-sm font-black"></div><div id="winSpotlightSub" class="text-xs font-bold opacity-90"></div></div>
-      <div id="feltTopBets" class="w-full grid grid-cols-3 gap-2 min-h-[28px] items-center justify-items-center"></div>
-      <div class="flex flex-col items-center gap-1.5">
-        <span id="streetText" class="px-2.5 py-0.5 rounded-full bg-black/40 text-emerald-200 text-[11px] font-bold tracking-wider">PREFLOP</span>
-        <div class="px-4 py-1.5 rounded-full bg-black/55 border border-amber-400/60 shadow-lg flex items-center justify-center gap-2">
-          <span id="potChipPile"></span>
-          <span class="text-xs font-bold text-amber-200">총 팟</span>
-          <span id="potText" class="text-base sm:text-lg font-black text-amber-400">0</span>
-        </div>
-      </div>
-      <div id="communityBox" class="flex gap-1.5 min-h-[72px]"></div>
-      <div id="msgText" class="text-xs sm:text-sm bg-black/40 px-3 py-1.5 rounded-lg text-center"></div>
-      <div id="feltBottomBet" class="w-full flex items-center justify-center min-h-[28px]"></div>
-    </section>
-    <section class="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div id="tableWinSpotlight" class="hidden table-win-spotlight px-4 py-1.5 rounded-2xl text-center z-20"><div id="winSpotlightTitle" class="text-sm font-black"></div><div id="winSpotlightSub" class="text-[11px] font-bold opacity-90"></div></div>
+
+      <!-- Opponents' Bets on Top Edge of Felt -->
+      <div id="feltTopBets" class="w-full grid grid-cols-2 gap-1.5 min-h-[26px] items-center justify-items-center"></div>
+
+      <!-- Center Total Pot & Community Cards -->
+      <div class="flex flex-col items-center gap-1.5 my-0.5">
         <div class="flex items-center gap-2">
-          <div id="myCardsBox" class="flex gap-2"></div>
-          <button id="btnMyChipsBB" type="button" onclick="toggleBBMode()" title="눌러서 BB / 칩 표시 전환" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/45 text-amber-300 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer">🪙 2,000</button>
+          <span id="streetText" class="px-2 py-0.5 rounded-full bg-black/40 text-emerald-200 text-[10px] font-bold tracking-wider">PREFLOP</span>
+          <div class="px-3.5 py-1 rounded-full bg-black/55 border border-amber-400/60 shadow-lg flex items-center justify-center gap-1.5">
+            <span id="potChipPile"></span>
+            <span class="text-[11px] font-bold text-amber-200">총 팟</span>
+            <span id="potText" class="text-sm sm:text-base font-black text-amber-400">0</span>
+          </div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <span id="turnTimerText" class="px-2 py-1 rounded bg-slate-800 text-amber-300 text-xs font-bold">⏳ 30초</span>
-          <button id="btnTimeChip" class="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-bold disabled:opacity-35">⏱️ 타임칩 (+30초)</button>
-        </div>
+        <div id="communityBox" class="flex items-center justify-center gap-1 sm:gap-2 min-h-[68px] sm:min-h-[84px]"></div>
+        <div id="msgText" class="text-[11px] sm:text-xs bg-black/40 px-2.5 py-1 rounded-lg text-center text-emerald-100 max-w-full truncate"></div>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/70 p-2 rounded-lg border border-slate-700/70">
-        <div class="flex items-center gap-2 flex-1 min-w-[140px]">
+
+      <!-- My Bet on Bottom Edge of Felt -->
+      <div id="feltBottomBet" class="w-full flex items-center justify-center min-h-[26px]"></div>
+    </section>
+
+    <!-- Bottom My Seat & Betting Controls (Canvas-style sleek dock) -->
+    <section id="mySeatCard" class="relative bg-slate-900/95 border border-slate-700/90 rounded-2xl p-2.5 sm:p-3 space-y-2 transition-all">
+      <div id="myWinBadge" class="hidden win-badge-pill">🏆 WIN</div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div id="myCardsBox" class="flex items-center gap-1.5 shrink-0"></div>
+          <div class="min-w-0 flex flex-col gap-1">
+            <div class="flex items-center gap-1.5">
+              <span id="myNameText" class="text-xs sm:text-sm font-extrabold text-white truncate">나</span>
+              <span id="myDealerBadge" class="hidden text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950">D</span>
+              <span id="myActionBadge" class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 font-bold">대기</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnMyChipsBB" type="button" onclick="toggleBBMode()" title="눌러서 BB / 칩 표시 전환" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-amber-300 text-xs font-extrabold transition flex items-center gap-1 cursor-pointer">🪙 2,000</button>
+              <span id="turnTimerText" class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[11px] font-bold">⏳ 30초</span>
+            </div>
+          </div>
+        </div>
+        <button id="btnTimeChip" class="px-2 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-[11px] font-bold disabled:opacity-35 shrink-0">⏱️ +30초</button>
+      </div>
+
+      <!-- Slider & Presets -->
+      <div class="bg-slate-800/75 p-2 rounded-xl border border-slate-700/70 space-y-1.5">
+        <div class="flex items-center gap-2">
           <input id="raiseSlider" type="range" min="20" max="2000" step="10" value="20" class="flex-1" />
-          <span id="raiseVal" class="text-xs font-bold text-amber-300 w-14 text-right">40</span>
+          <span id="raiseVal" class="text-xs font-extrabold text-amber-300 min-w-[54px] text-right">40</span>
         </div>
-        <div class="flex flex-wrap items-center gap-1">
-          <button data-preset="min" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">최소</button>
-          <button data-preset="p30" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">30%</button>
-          <button data-preset="p50" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">50%</button>
-          <button data-preset="p75" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">75%</button>
-          <button data-preset="pot" class="on-preset px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">팟</button>
-          <button data-preset="allin" class="on-preset px-2 py-1 rounded bg-rose-600/40 hover:bg-rose-600/60 text-rose-200 border border-rose-500/40 text-[11px] font-bold">올인</button>
+        <div class="grid grid-cols-6 gap-1">
+          <button data-preset="min" class="on-preset py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">최소</button>
+          <button data-preset="p30" class="on-preset py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">30%</button>
+          <button data-preset="p50" class="on-preset py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">50%</button>
+          <button data-preset="p75" class="on-preset py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">75%</button>
+          <button data-preset="pot" class="on-preset py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-bold">팟</button>
+          <button data-preset="allin" class="on-preset py-1 rounded bg-rose-600/40 hover:bg-rose-600/60 text-rose-200 border border-rose-500/40 text-[11px] font-bold">올인</button>
         </div>
       </div>
-      <div class="grid grid-cols-5 gap-1.5 sm:gap-2">
-        <button id="btnFold" class="py-2.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-xs font-bold disabled:opacity-35">폴드</button>
-        <button id="btnCheck" class="py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-xs font-bold disabled:opacity-35">체크</button>
-        <button id="btnCall" class="py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold disabled:opacity-35">콜</button>
-        <button id="btnRaise" class="py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold disabled:opacity-35">레이즈</button>
-        <button id="btnAllIn" class="py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow disabled:opacity-35">🚨 올인</button>
+
+      <!-- 4-Column Mobile Action Bar (Wide, crisp buttons that never wrap!) -->
+      <div class="grid grid-cols-4 gap-1.5">
+        <button id="btnFold" class="py-2.5 rounded-xl bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-xs sm:text-sm font-bold disabled:opacity-35">폴드</button>
+        <button id="btnCheck" class="py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold shadow disabled:opacity-35">체크</button>
+        <button id="btnCall" class="hidden py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-extrabold shadow disabled:opacity-35">콜</button>
+        <button id="btnRaise" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow disabled:opacity-35 truncate px-1">레이즈</button>
+        <button id="btnAllIn" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-extrabold shadow disabled:opacity-35">🚨 올인</button>
       </div>
+
       <div id="nextHandRow" class="hidden flex gap-2">
-        <button id="btnPauseAuto" class="px-3.5 py-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 border border-slate-500 text-xs font-bold text-amber-300 whitespace-nowrap">⏸️ 멈춤</button>
-        <button id="btnNextHand" class="flex-1 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-bold">다음 핸드 →</button>
+        <button id="btnPauseAuto" class="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-500 text-xs font-bold text-amber-300 whitespace-nowrap">⏸️ 멈춤</button>
+        <button id="btnNextHand" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-bold">다음 핸드 →</button>
       </div>
     </section>
 
-    <div id="logBox" class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 max-h-24 overflow-y-auto space-y-0.5"></div>
+    <!-- Collapsible Game Log (keeps 1-screen mobile fit) -->
+    <div class="flex flex-col gap-1">
+      <button id="btnToggleLog" type="button" onclick="document.getElementById('logBox').classList.toggle('hidden')" class="self-end text-[11px] text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded bg-slate-900/70 border border-slate-800">📜 게임 기록 보기/숨기기</button>
+      <div id="logBox" class="hidden bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 max-h-28 overflow-y-auto space-y-0.5"></div>
+    </div>
   </div>
 
   <!-- Edit Blinds Modal -->
@@ -912,7 +950,7 @@
 
     document.getElementById('btnSoundOn').onclick = () => {
       soundEnabled = !soundEnabled;
-      document.getElementById('btnSoundOn').textContent = soundEnabled ? '🔊 소리' : '🔇 음소거';
+      document.getElementById('btnSoundOn').textContent = soundEnabled ? '🔊' : '🔇';
       if (soundEnabled) { SFX.chip(); speakText('사운드가 켜졌습니다!'); }
     };
 
@@ -946,7 +984,7 @@
       document.getElementById('potText').textContent = formatChips(st.pot);
       const feltTopEl = document.getElementById('feltTopBets');
       const feltBottomEl = document.getElementById('feltBottomBet');
-      const oppPlayers = st.players.filter(pl => pl.seat !== st.mySeat);
+      const oppPlayers = getOrderedOpponents(st);
       if (feltTopEl) {
         feltTopEl.innerHTML = oppPlayers.map(pl =>
           pl.bet > 0 && !pl.busted
@@ -979,6 +1017,13 @@
     window.toggleBBMode = () => {
       showBB = !showBB;
       refreshOnlineChipDisplays();
+    };
+    window.toggleMyShowCard = (cardIdx) => {
+      if (!latestState || !currentCode) return;
+      const me = latestState.players[latestState.mySeat];
+      if (!me || me.busted || (!me.folded && !latestState.handOver)) return;
+      SFX.deal(0, 0);
+      socket.emit('toggleShowCard', { code: currentCode, cardIdx });
     };
     let dealtCountBySeat = {};
     let dealTimers = [];
@@ -1022,9 +1067,28 @@
         }, 210);
       }
 
+    function getOrderedOpponents(st) {
+      if (!st || !st.players || !st.players.length) return [];
+      const n = st.players.length;
+      const myIdx = st.mySeat >= 0 ? st.mySeat : 0;
+      const opps = [];
+      for (let step = 1; step < n; step++) {
+        const pl = st.players[(myIdx + step) % n];
+        if (pl && pl.seat !== st.mySeat) opps.push(pl);
+      }
+      return opps;
+    }
+
     function renderOnlineCards(st) {
       if (!st) return;
-      document.getElementById('playersGrid').innerHTML = st.players.map(p => {
+      const opps = getOrderedOpponents(st);
+      const gridEl = document.getElementById('playersGrid');
+      gridEl.className = opps.length <= 1
+        ? 'grid grid-cols-1 max-w-[210px] mx-auto w-full gap-1.5'
+        : opps.length === 2
+          ? 'grid grid-cols-2 gap-1.5 sm:gap-2'
+          : 'grid grid-cols-3 gap-1.5 sm:gap-2';
+      gridEl.innerHTML = opps.map(p => {
         const t = p.lastActionType;
         let actCls = 'bg-slate-800 text-slate-300';
         if (t === 'allin' || p.allIn) actCls = 'bg-rose-600/35 text-rose-200 border border-rose-400 font-extrabold animate-pulse';
@@ -1033,8 +1097,17 @@
         else if (t === 'call') actCls = 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 font-bold';
         else if (t === 'check') actCls = 'bg-sky-500/25 text-sky-200 border border-sky-400/40';
         const limit = dealingActive ? (dealtCountBySeat[p.seat] || 0) : 2;
-        const visCards = p.cards.length ? p.cards.slice(0, limit) : [];
-        const visBackCount = p.cards.length ? 0 : Math.min(p.cardCount || 0, limit);
+        const slotCount = Math.min(p.cardCount || p.cards.length || 0, limit);
+        let cardsHtml = '';
+        for (let ci = 0; ci < slotCount; ci++) {
+          const c = p.cards && p.cards[ci];
+          if (c) {
+            const isShownTag = p.seat !== st.mySeat && p.shownCards && p.shownCards[ci];
+            cardsHtml += `<div class="relative">${cardHTML(c, st.winningCardIds, true)}${isShownTag ? '<span class="absolute -top-1.5 -right-1.5 text-[9px] px-1 rounded-full bg-cyan-500 text-slate-950 font-black shadow">👀</span>' : ''}</div>`;
+          } else {
+            cardsHtml += '<div class="card back" style="width:28px;height:40px"></div>';
+          }
+        }
         return `
         <div data-seat="${p.seat}" class="relative p-2 rounded-xl bg-slate-900 border transition-all ${st.handOver && st.winnerSeats?.length ? (st.winnerSeats.includes(p.seat) ? 'seat-winner' : 'seat-loser') : (!st.handOver && st.turnIdx === p.seat ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800')} text-xs">
           ${st.handOver && st.winnerSeats?.includes(p.seat) ? '<div class="win-badge-pill">🏆 WIN</div>' : ''}
@@ -1046,14 +1119,30 @@
             <span class="px-1.5 py-0.5 rounded text-[10px] ${actCls}">${formatActionText(p.lastAction || (p.folded ? '폴드' : '대기'))}</span>
             <span class="text-cyan-300 text-[10px]">⏱️×${p.timeChips}</span>
           </div>
-          <div class="flex gap-1 mt-1.5 min-h-[40px]">${visCards.length ? visCards.map(c => cardHTML(c, st.winningCardIds)).join('') : Array(visBackCount).fill('<div class="card back" style="width:28px;height:40px"></div>').join('')}</div>
+          <div class="flex gap-1 mt-1.5 min-h-[40px]">${cardsHtml}</div>
         </div>
       `;
       }).join('');
 
       const me = st.players[st.mySeat];
       const myLimit = dealingActive ? (dealtCountBySeat[st.mySeat] || 0) : 2;
-      document.getElementById('myCardsBox').innerHTML = me ? me.cards.slice(0, myLimit).map(c => cardHTML(c, st.winningCardIds)).join('') : '';
+      const canShowMyCards = !!(me && !me.busted && (me.folded || st.handOver) && me.cards.length);
+      if (me) {
+        const myVis = me.cards.slice(0, myLimit);
+        const cardsInner = myVis.map((c, idx) => {
+          const isShown = !!(me.shownCards && me.shownCards[idx]);
+          if (canShowMyCards) {
+            return `<div onclick="toggleMyShowCard(${idx})" title="눌러서 다른 사람에게 카드 공개/숨김" class="relative cursor-pointer transition-transform active:scale-95 hover:-translate-y-1 ${isShown ? 'ring-2 ring-cyan-400 rounded-lg' : ''}">${cardHTML(c, st.winningCardIds)}${isShown ? '<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-cyan-400 text-slate-950 text-[9px] font-black whitespace-nowrap shadow">👀 공개됨</span>' : ''}</div>`;
+          }
+          return cardHTML(c, st.winningCardIds);
+        }).join('');
+        const hintHtml = (canShowMyCards && !(me.shownCards && me.shownCards.some(Boolean)))
+          ? '<span class="text-[10px] text-cyan-300 font-bold self-center ml-1 animate-pulse">👆 눌러서 공개</span>'
+          : '';
+        document.getElementById('myCardsBox').innerHTML = cardsInner + hintHtml;
+      } else {
+        document.getElementById('myCardsBox').innerHTML = '';
+      }
     }
 
     const params = new URLSearchParams(location.search);
@@ -1318,7 +1407,7 @@
         return `<span class="chip-stack chip-toss-anim"><span class="chip-pile" style="height:${22 + (chips.length - 1) * 3}px">${stackHtml}</span><span class="text-xs font-extrabold text-amber-300 drop-shadow">${formatChips(amount)}</span></span>`;
       }
 
-    function cardHTML(c, winIds) {
+    function cardHTML(c, winIds, mini = false) {
       if (!c) return '<div class="card back"></div>';
       let cls = '';
       if (selCard === 'fourcolor') cls = c.suit === 'hearts' ? 'red' : c.suit === 'diamonds' ? 'blue' : c.suit === 'clubs' ? 'green' : '';
@@ -1326,8 +1415,10 @@
       const styleCls = selCard === 'dark' ? 'style-dark' : selCard === 'gold' ? 'style-gold' : '';
       const w = winIds.includes(c.id) ? 'win' : '';
       const isCourt = c.rank >= 11 ? 'court' : '';
-      const centerSz = c.rank === 14 ? 'text-2xl' : 'text-xl';
-      return `<div class="card ${isCourt} ${styleCls} ${cls} ${w}"><div class="flex flex-col items-center leading-none w-fit z-10"><span class="text-xs font-black">${RANK[c.rank]}</span><span class="text-[9px]">${SUIT[c.suit]}</span></div><div class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="${centerSz} drop-shadow-sm">${SUIT[c.suit]}</span></div><div class="flex flex-col items-center leading-none w-fit self-end rotate-180 z-10"><span class="text-xs font-black">${RANK[c.rank]}</span><span class="text-[9px]">${SUIT[c.suit]}</span></div></div>`;
+      const centerSz = mini ? 'text-sm' : (c.rank === 14 ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl');
+      const rankSz = mini ? 'text-[9px] font-black' : 'text-[11px] sm:text-xs font-black';
+      const suitSz = mini ? 'text-[8px]' : 'text-[9px]';
+      return `<div class="card ${mini ? 'mini' : ''} ${isCourt} ${styleCls} ${cls} ${w}"><div class="flex flex-col items-center leading-none w-fit z-10"><span class="${rankSz}">${RANK[c.rank]}</span><span class="${suitSz}">${SUIT[c.suit]}</span></div><div class="absolute inset-0 flex items-center justify-center pointer-events-none"><span class="${centerSz} drop-shadow-sm">${SUIT[c.suit]}</span></div><div class="flex flex-col items-center leading-none w-fit self-end rotate-180 z-10"><span class="${rankSz}">${RANK[c.rank]}</span><span class="${suitSz}">${SUIT[c.suit]}</span></div></div>`;
     }
 
     socket.on('state', (st) => {
@@ -1364,7 +1455,7 @@
       document.getElementById('potChipPile').innerHTML = st.pot > 0 ? renderChipStackHTML(st.pot).replace(/<span class="text-xs[^>]*>.*?<\/span>/, '') : '';
       const feltTopEl = document.getElementById('feltTopBets');
       const feltBottomEl = document.getElementById('feltBottomBet');
-      const oppPlayers = st.players.filter(pl => pl.seat !== st.mySeat);
+      const oppPlayers = getOrderedOpponents(st);
       if (feltTopEl) {
         feltTopEl.className = `w-full grid ${oppPlayers.length <= 1 ? 'grid-cols-1' : oppPlayers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 min-h-[28px] items-center justify-items-center`;
         feltTopEl.innerHTML = oppPlayers.map(pl =>
@@ -1400,7 +1491,12 @@
       } else {
         wsEl.classList.add('hidden');
       }
-      document.getElementById('communityBox').innerHTML = st.community.map(c => cardHTML(c, st.winningCardIds)).join('');
+      const commSlots = [];
+      for (let ci = 0; ci < 5; ci++) {
+        if (st.community[ci]) commSlots.push(cardHTML(st.community[ci], st.winningCardIds));
+        else commSlots.push('<div class="w-[46px] h-[66px] sm:w-[58px] sm:h-[82px] rounded-lg border border-dashed border-emerald-200/25 bg-black/15 shrink-0"></div>');
+      }
+      document.getElementById('communityBox').innerHTML = commSlots.join('');
 
       const me = st.players[st.mySeat];
       // myCardsBox rendered via renderOnlineCards(st)
@@ -1410,14 +1506,43 @@
       if (myTurn && !wasMyTurn) { SFX.myTurn(); }
       const toCall = me ? Math.max(0, st.currentBet - me.bet) : 0;
 
+      // Update My Seat Card status (matching Canvas holdem_3p.html)
+      const mySeatEl = document.getElementById('mySeatCard');
+      if (mySeatEl && me) {
+        mySeatEl.classList.remove('seat-winner', 'seat-loser', 'border-amber-400', 'ring-1', 'ring-amber-400/50');
+        const isMeWin = st.handOver && st.winnerSeats?.includes(me.seat);
+        document.getElementById('myWinBadge').classList.toggle('hidden', !isMeWin);
+        if (st.handOver && st.winnerSeats?.length) {
+          mySeatEl.classList.add(isMeWin ? 'seat-winner' : 'seat-loser');
+        } else if (myTurn) {
+          mySeatEl.classList.add('border-amber-400', 'ring-1', 'ring-amber-400/50');
+        }
+        document.getElementById('myNameText').textContent = me.name;
+        document.getElementById('myDealerBadge').classList.toggle('hidden', me.seat !== st.dealerIdx);
+        const myActEl = document.getElementById('myActionBadge');
+        myActEl.textContent = formatActionText(me.lastAction || (me.folded ? '폴드' : (myTurn ? '내 차례' : '대기')));
+        myActEl.className = myTurn
+          ? 'px-1.5 py-0.5 rounded text-[10px] bg-amber-500/25 text-amber-300 border border-amber-400/40 font-bold'
+          : 'px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 font-bold';
+      }
+
       document.getElementById('btnFold').disabled = !myTurn || toCall === 0;
-      document.getElementById('btnCheck').disabled = !myTurn || toCall > 0;
-      document.getElementById('btnCall').disabled = !myTurn || toCall === 0;
-      document.getElementById('btnCall').textContent = toCall > 0 ? `콜 (${formatChips(Math.min(me.chips, toCall))})` : '콜';
+      const checkBtn = document.getElementById('btnCheck');
+      const callBtn = document.getElementById('btnCall');
+      if (toCall === 0) {
+        checkBtn.classList.remove('hidden');
+        callBtn.classList.add('hidden');
+        checkBtn.disabled = !myTurn;
+      } else {
+        checkBtn.classList.add('hidden');
+        callBtn.classList.remove('hidden');
+        callBtn.disabled = !myTurn;
+        callBtn.textContent = `콜 (${formatChips(Math.min(me.chips, toCall))})`;
+      }
 
       const tcBtn = document.getElementById('btnTimeChip');
       tcBtn.disabled = !myTurn || !me || me.timeChips <= 0;
-      tcBtn.textContent = `⏱️ 타임칩 (+30초 · ${me ? me.timeChips : 0}개)`;
+      tcBtn.textContent = `⏱️ +30초 (${me ? me.timeChips : 0})`;
       document.getElementById('turnTimerText').textContent = `⏳ ${st.turnSecondsLeft}초`;
 
       const maxBet = me ? (me.bet + me.chips) : 0;
